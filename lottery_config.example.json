@@ -1,0 +1,104 @@
+{
+  "active_windows": [
+    "19:55-20:10",
+    "21:55-22:10"
+  ],
+  "timezone": "Asia/Shanghai",
+  "poll_interval_seconds": 3.0,
+  "poll_max_age_seconds": 120,
+  "rules": [
+    {
+      "id": "auto_join_lottery",
+      "enabled": true,
+      "triggers": [
+        {
+          "type": "message",
+          "params": {
+            "chat_ids": [
+              -1001111111111,
+              -1002222222222
+            ],
+            "message_thread_ids": null,
+            "from_user_ids": null,
+            "reply_to_me": false,
+            "reply_to_message_id": null,
+            "include_edited": false,
+            "time_windows": [
+              "19:55-20:10",
+              "21:55-22:10"
+            ],
+            "timezone": "Asia/Shanghai",
+            "ignore_case": true
+          }
+        }
+      ],
+      "filters": {
+        "text_rule": "regex",
+        "text_value": "参与抽奖|活动\\s*#|开奖|礼包",
+        "ignore_case": true
+      },
+      "handlers": [
+        {
+          "handler": "click_inline_button",
+          "params": {
+            "button_text": "参与抽奖",
+            "match_mode": "contains",
+            "ignore_case": true,
+            "delay_ms": 0,
+            "timeout": 20.0,
+            "max_retries": 2,
+            "retry_interval_seconds": 0.3,
+            "dedup_message": true,
+            "dedup_regex": "活动\\s*#(\\d+)",
+            "dedup_on_success_only": true,
+            "stop_on_skip": true
+          }
+        },
+        {
+          "handler": "extract_regex",
+          "params": {
+            "pattern": "活动\\s*#(\\d+)",
+            "var": "activity_id"
+          }
+        },
+        {
+          "handler": "send_text",
+          "params": {
+            "chat_id": "me",
+            "text": "[自动抽奖] 状态: {click_status}\n群组: {chat_id}\n活动: #{activity_id}\n按钮: {clicked_button}\n返回: {click_result}"
+          }
+        }
+      ],
+      "vars": {}
+    },
+    {
+      "id": "capture_win_code",
+      "enabled": false,
+      "triggers": [
+        {
+          "type": "message",
+          "params": {
+            "from_user_ids": [
+              "@replace_with_lottery_bot_username"
+            ],
+            "include_edited": false
+          }
+        }
+      ],
+      "filters": {
+        "text_rule": "regex",
+        "text_value": "兑换码|中奖|恭喜",
+        "ignore_case": true
+      },
+      "handlers": [
+        {
+          "handler": "forward",
+          "params": {
+            "chat_id": "me"
+          }
+        }
+      ],
+      "vars": {}
+    }
+  ]
+}
