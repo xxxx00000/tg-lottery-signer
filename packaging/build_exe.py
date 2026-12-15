@@ -1,5 +1,6 @@
 """构建 Windows 双单文件 EXE (TGLotteryTray.exe + TGLotterySetup.exe)。"""
 
+import os
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,9 @@ COMMON_HIDDEN_IMPORTS = [
     "tg_signer.automation.engine",
     "tg_signer.automation.handlers",
     "tg_signer.automation.models",
+    "tg_signer.gui",
+    "tg_signer.gui.server",
+    "tg_signer.gui.service",
     "pystray._win32",
     "PIL._imaging",
     "python_socks",
@@ -69,6 +73,7 @@ def generate_icon() -> Path:
 
 def build_one(name: str, entry: Path, *, windowed: bool) -> Path:
     SPEC_DIR.mkdir(parents=True, exist_ok=True)
+    gui_static_dir = PROJECT_ROOT / "tg_signer" / "gui" / "static"
     cmd = [
         sys.executable,
         "-m",
@@ -87,6 +92,8 @@ def build_one(name: str, entry: Path, *, windowed: bool) -> Path:
         str(BUILD_DIR / name),
         "--specpath",
         str(SPEC_DIR),
+        "--add-data",
+        f"{gui_static_dir}{os.pathsep}tg_signer/gui/static",
         "--collect-data",
         "tzdata",
         "--collect-data",

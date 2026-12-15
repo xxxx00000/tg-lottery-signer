@@ -116,6 +116,7 @@ class LotteryTrayController:
         self.tooltip = format_tray_tooltip(self.state, self.detail)
         self._icon: Any = None
         self._images: dict[str, Image.Image] = {}
+        self._gui_server: Any = None
 
     def _get_image(self, state: str) -> Image.Image:
         key = state if state in _STATE_COLORS else "sleeping"
@@ -170,6 +171,25 @@ class LotteryTrayController:
         except Exception as exc:  # noqa: BLE001
             self.logger.warning("托盘切换开机自启失败: %s", exc)
 
+    def _open_gui(self, _icon=None, _item=None) -> None:
+        try:
+            if self._gui_server is None:
+                from tg_signer.gui import GuiService, LocalGuiServer
+
+                service = GuiService(
+                    project_dir=self.project_dir,
+                    workdir=self.workdir,
+                    session_dir=self.session_dir,
+                    account=self.account,
+                    default_task=self.task_name,
+                    reg_name=self.reg_name,
+                )
+                self._gui_server = LocalGuiServer(service, host="127.0.0.1", port=18765)
+            url = self._gui_server.open_browser()
+            self.logger.info("已打开可视化管理界面: %s", url)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("打开可视化管理界面失败: %s", exc)
+
     def _open_signer_log(self, _icon=None, _item=None) -> None:
         _open_path(self.project_dir / "logs" / "tg-signer.log")
 
@@ -198,6 +218,12 @@ class LotteryTrayController:
         self.stop()
 
     def stop(self) -> None:
+        if self._gui_server is not None:
+            try:
+                self._gui_server.stop()
+            except Exception:  # noqa: BLE001
+                pass
+            self._gui_server = None
         if self._icon is not None:
             try:
                 self._icon.visible = False
@@ -215,6 +241,7 @@ class LotteryTrayController:
                 enabled=False,
             ),
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem("打开可视化管理界面 (GUI)", self._open_gui, default=True),
             pystray.MenuItem("查看运行日志 (tg-signer.log)", self._open_signer_log),
             pystray.MenuItem("查看守护日志 (autostart.log)", self._open_autostart_log),
             pystray.MenuItem("编辑抽奖配置 (config.json)", self._open_config),

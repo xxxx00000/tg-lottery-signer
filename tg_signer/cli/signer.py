@@ -981,3 +981,29 @@ def webgui(
     if auth_code:
         os.environ[AUTH_CODE_ENV] = auth_code
     main(host=host, port=port, storage_secret=storage_secret)
+
+
+@tg_signer.command(
+    name="gui",
+    help="启动内置可视化管理界面（零额外依赖，支持新建/管理自动化抽奖、签到与监控任务）",
+)
+@click.option("--host", "-H", default="127.0.0.1", show_default=True, help="监听地址")
+@click.option("--port", "-P", default=18765, show_default=True, type=int, help="监听端口")
+@click.option("--task", "task_name", default="lottery", show_default=True, help="默认后台任务名")
+@click.option("--no-browser", is_flag=True, default=False, help="启动时不自动打开浏览器")
+@click.pass_obj
+def local_gui(obj, host: str, port: int, task_name: str, no_browser: bool):
+    from tg_signer.gui import run_gui_server
+
+    raise SystemExit(
+        run_gui_server(
+            project_dir=Path.cwd(),
+            workdir=obj["workdir"],
+            session_dir=obj["session_dir"],
+            account=obj["account"],
+            default_task=task_name,
+            host=host,
+            port=port,
+            open_browser=not no_browser,
+        )
+    )

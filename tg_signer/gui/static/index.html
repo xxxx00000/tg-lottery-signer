@@ -1,0 +1,1941 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TG Lottery Signer · 可视化管理控制台</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-soft: #eef2ff;
+      --success: #16a34a;
+      --success-soft: #dcfce7;
+      --warning: #d97706;
+      --warning-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.04);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      background: #0f172a;
+      color: #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 10px 18px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      margin-bottom: 14px;
+    }
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #22c55e, #4f46e5);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #fff;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .brand-title { font-weight: 700; font-size: 15px; color: #fff; }
+    .brand-sub { font-size: 11px; color: #94a3b8; }
+
+    .nav-section {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #64748b;
+      padding: 12px 10px 6px;
+      font-weight: 600;
+    }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      background: transparent;
+      border: 0;
+      color: #cbd5e1;
+      padding: 10px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 13.5px;
+      font-weight: 500;
+      margin-bottom: 3px;
+      text-align: left;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-btn:hover { background: rgba(148, 163, 184, 0.12); color: #fff; }
+    .nav-btn.active { background: var(--primary); color: #fff; }
+    .nav-pill {
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+    }
+
+    .sidebar-foot {
+      margin-top: auto;
+      padding: 12px 10px 0;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+    .sidebar-foot a { color: #93c5fd; text-decoration: none; }
+
+    .main {
+      padding: 24px 28px 40px;
+      max-width: 1360px;
+      width: 100%;
+    }
+
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .page-title { margin: 0; font-size: 22px; font-weight: 700; }
+    .page-desc { margin: 4px 0 0; color: var(--text-muted); font-size: 13px; }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 1180px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-4 { grid-template-columns: 1fr; }
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .split-layout {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stat-label { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+    .stat-value { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .stat-sub { font-size: 12px; color: var(--text-muted); margin-top: 6px; word-break: break-all; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-ok { background: var(--success-soft); color: var(--success); }
+    .badge-warn { background: var(--warning-soft); color: var(--warning); }
+    .badge-err { background: var(--danger-soft); color: var(--danger); }
+    .badge-info { background: var(--primary-soft); color: var(--primary); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover { background: var(--surface-alt); border-color: #94a3b8; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn-success { background: var(--success); border-color: var(--success); color: #fff; }
+    .btn-success:hover { background: #15803d; }
+    .btn-danger { background: var(--danger-soft); border-color: #fecaca; color: var(--danger); }
+    .btn-danger:hover { background: #fecaca; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; flex: 1; min-width: 170px; }
+    .field label { font-size: 12.5px; font-weight: 600; color: #334155; }
+    .field small { font-size: 11.5px; color: var(--text-muted); }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 8px 11px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    textarea.code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      min-height: 420px;
+      resize: vertical;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-color: #334155;
+    }
+
+    .checkbox-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .task-list-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      background: var(--surface-alt);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .task-list-item:hover { border-color: #94a3b8; background: #fff; }
+    .task-list-item.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .task-name { font-weight: 700; font-size: 13.5px; display: flex; justify-content: space-between; align-items: center; }
+    .task-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+
+    .subcard {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+      background: var(--surface-alt);
+    }
+    .subcard-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .mode-tabs {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .mode-tab {
+      border: 0;
+      background: transparent;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #475569;
+      cursor: pointer;
+    }
+    .mode-tab.active { background: #fff; color: var(--primary); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      cursor: pointer;
+      color: #334155;
+    }
+    .chip:hover { border-color: var(--primary); color: var(--primary); }
+
+    .log-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.55;
+      padding: 14px;
+      border-radius: 10px;
+      min-height: 440px;
+      max-height: 68vh;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .template-card {
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 14px;
+      background: var(--surface-alt);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .template-card h4 { margin: 0 0 4px; font-size: 14px; }
+    .template-card p { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .dialog-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      background: var(--surface-alt);
+    }
+    .topic-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      margin: 4px 6px 0 0;
+      border-radius: 8px;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .topic-pill:hover { border-color: var(--primary); color: var(--primary); }
+
+    .hidden { display: none !important; }
+    .empty-state {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--text-muted);
+      border: 1px dashed var(--border-strong);
+      border-radius: 10px;
+      font-size: 13px;
+    }
+
+    .toast-wrap {
+      position: fixed;
+      top: 18px;
+      right: 20px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 420px;
+    }
+    .toast {
+      padding: 11px 15px;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.22);
+      white-space: pre-wrap;
+      animation: fadeIn 0.18s ease-out;
+    }
+    .toast-ok { background: #15803d; }
+    .toast-err { background: #b91c1c; }
+    .toast-info { background: #1e293b; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { height: auto; position: static; }
+      .split-layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">TG</div>
+        <div>
+          <div class="brand-title">TG Lottery Signer</div>
+          <div class="brand-sub">本地可视化控制台</div>
+        </div>
+      </div>
+
+      <div class="nav-section">控制台</div>
+      <button class="nav-btn active" data-view="dashboard" onclick="switchView('dashboard')">
+        <span>总览面板</span>
+      </button>
+
+      <div class="nav-section">任务配置</div>
+      <button class="nav-btn" data-view="automation" onclick="switchView('automation')">
+        <span>自动抽奖 / 自动化</span>
+        <span class="nav-pill" id="navCountAutomation">0</span>
+      </button>
+      <button class="nav-btn" data-view="signer" onclick="switchView('signer')">
+        <span>每日定时签到</span>
+        <span class="nav-pill" id="navCountSigner">0</span>
+      </button>
+      <button class="nav-btn" data-view="monitor" onclick="switchView('monitor')">
+        <span>消息监控转发</span>
+        <span class="nav-pill" id="navCountMonitor">0</span>
+      </button>
+
+      <div class="nav-section">辅助工具</div>
+      <button class="nav-btn" data-view="dialogs" onclick="switchView('dialogs')">
+        <span>群组与话题查询</span>
+      </button>
+      <button class="nav-btn" data-view="system" onclick="switchView('system')">
+        <span>代理与后台管理</span>
+      </button>
+      <button class="nav-btn" data-view="logs" onclick="switchView('logs')">
+        <span>实时运行日志</span>
+      </button>
+
+      <div class="sidebar-foot">
+        <div>仅本机 127.0.0.1 可访问</div>
+        <div style="margin-top:4px;">基于 amchii/tg-signer · Gemini 生成</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- 1. 总览面板 -->
+      <section id="view-dashboard">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">总览面板</h1>
+            <p class="page-desc" id="workdirDesc">正在加载工作目录状态...</p>
+          </div>
+          <div class="row">
+            <button class="btn" onclick="refreshAll()">刷新状态</button>
+          </div>
+        </div>
+
+        <div class="grid-4">
+          <div class="card">
+            <div class="stat-label">Telegram 账号会话</div>
+            <div class="stat-value" id="statSession">-</div>
+            <div class="stat-sub" id="statAccount">-</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">代理配置</div>
+            <div class="stat-value" id="statProxy">-</div>
+            <div class="stat-sub" id="statProxyDetail">-</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">后台守护进程</div>
+            <div class="stat-value" id="statDaemon">-</div>
+            <div class="stat-sub" id="statDaemonDetail">-</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">Windows 开机自启</div>
+            <div class="stat-value" id="statAutostart">-</div>
+            <div class="stat-sub" id="statTaskTotal">-</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title">
+            <span>一键新建常见任务</span>
+            <span class="badge badge-info">可视化表单 + JSON 实时校验</span>
+          </div>
+          <div class="grid-4" id="templateCards" style="margin-bottom:0;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>已有任务列表</span>
+            <span id="dashboardTaskCount" class="badge badge-info">0 个任务</span>
+          </div>
+          <div id="dashboardTaskList"></div>
+        </div>
+      </section>
+
+      <!-- 2. 统一任务编辑器（automation / signer / monitor 共用壳层） -->
+      <section id="view-task" class="hidden">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title" id="taskViewTitle">任务管理</h1>
+            <p class="page-desc" id="taskViewDesc"></p>
+          </div>
+          <div class="row">
+            <button class="btn btn-primary" onclick="startNewTask()">+ 新建空白任务</button>
+            <button class="btn" onclick="loadCurrentKindTasks()">刷新列表</button>
+          </div>
+        </div>
+
+        <div class="split-layout">
+          <div class="card">
+            <div class="card-title">
+              <span id="taskListHeader">任务列表</span>
+            </div>
+            <div id="kindTaskList"></div>
+          </div>
+
+          <div class="card">
+            <div class="row-between" style="margin-bottom: 14px;">
+              <div class="row" style="flex:1;">
+                <div class="field" style="margin-bottom:0; max-width: 280px;">
+                  <label for="taskNameInput">任务名称（目录名）</label>
+                  <input type="text" id="taskNameInput" placeholder="例如 lottery / daily_sign" />
+                </div>
+              </div>
+              <div class="mode-tabs">
+                <button class="mode-tab active" id="modeTabForm" onclick="setEditorMode('form')">可视化表单</button>
+                <button class="mode-tab" id="modeTabJson" onclick="setEditorMode('json')">高级 JSON</button>
+              </div>
+            </div>
+
+            <div id="formEditorMount"></div>
+
+            <div id="jsonEditorMount" class="hidden">
+              <div class="field">
+                <label for="jsonTextarea">JSON 配置（与表单双向同步，保存前自动进行 Pydantic 校验）</label>
+                <textarea id="jsonTextarea" class="code" spellcheck="false"></textarea>
+              </div>
+            </div>
+
+            <div id="editorStatusBanner" class="hidden" style="margin-top: 12px; padding: 9px 12px; border-radius: 8px; font-size: 13px; white-space: pre-wrap;"></div>
+
+            <div class="row-between" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
+              <div class="row">
+                <button class="btn btn-primary" onclick="saveCurrentTask()">保存任务</button>
+                <button class="btn" onclick="validateCurrentTask()">校验配置</button>
+              </div>
+              <div class="row">
+                <button class="btn btn-danger" id="btnDeleteTask" onclick="deleteCurrentTask()">删除此任务</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 群组与话题查询 -->
+      <section id="view-dialogs" class="hidden">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Telegram 群组与话题 ID 查询</h1>
+            <p class="page-desc">只读获取最近群组与论坛话题 (message_thread_id)，点击即可复制填入任务表单。</p>
+          </div>
+          <div class="row">
+            <input type="text" id="dialogSearchInput" placeholder="按名称 / ID / 用户名筛选..." style="width: 240px;" oninput="renderDialogs()" />
+            <button class="btn btn-primary" id="btnFetchDialogs" onclick="fetchDialogs()">拉取最近对话</button>
+          </div>
+        </div>
+        <div class="card">
+          <div id="dialogsMount">
+            <div class="empty-state">点击右上角「拉取最近对话」获取当前账号的群组与论坛话题列表（只读连接，不中断后台守护进程）。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 代理与后台管理 -->
+      <section id="view-system" class="hidden">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">代理与后台管理</h1>
+            <p class="page-desc">管理 Telegram 代理配置、后台托盘进程与 Windows 开机自启。</p>
+          </div>
+          <button class="btn" onclick="refreshSystemView()">刷新</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>代理配置 (.signer/proxy.json)</span>
+              <span id="proxyBadge" class="badge badge-info">未检测</span>
+            </div>
+            <div class="field">
+              <label>当前代理</label>
+              <div id="proxyCurrentDisplay" style="font-family:var(--mono); font-size:13px; color:var(--text-muted);">未配置</div>
+            </div>
+            <div class="field">
+              <label for="proxySourceInput">导入代理地址 / 文件路径 / Clash YAML 片段</label>
+              <textarea id="proxySourceInput" rows="4" placeholder="例如：socks5://127.0.0.1:7890 或粘贴 Clash config.yaml 片段"></textarea>
+              <small>注意：请填写本地代理端口，不要填写机场订阅链接 (https://...)。</small>
+            </div>
+            <div class="row">
+              <button class="btn btn-primary" onclick="saveProxy(false)">保存并测试</button>
+              <button class="btn" onclick="saveProxy(true)">自动检测系统代理</button>
+              <button class="btn" onclick="testCurrentProxy()">测试当前代理</button>
+              <button class="btn btn-danger" onclick="clearProxy()">清除代理</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>后台守护进程与 Windows 开机自启</span>
+              <span id="daemonBadge" class="badge badge-info">-</span>
+            </div>
+            <div class="field">
+              <label for="autostartTaskSelect">目标自动化任务 (automation)</label>
+              <select id="autostartTaskSelect" onchange="refreshAutostartStatus()"></select>
+              <small>修改某任务配置后，需先「停止后台」再「后台启动」使最新配置生效。</small>
+            </div>
+            <div class="subcard" id="autostartInfoBox" style="font-size:12.5px;"></div>
+            <div class="row">
+              <button class="btn btn-success" onclick="runAutostartAction('start')">后台启动</button>
+              <button class="btn btn-danger" onclick="runAutostartAction('stop')">停止后台</button>
+              <button class="btn btn-primary" onclick="runAutostartAction('enable')">开启开机自启</button>
+              <button class="btn" onclick="runAutostartAction('disable')">关闭开机自启</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. 实时日志 -->
+      <section id="view-logs" class="hidden">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">实时运行日志</h1>
+            <p class="page-desc" id="logPathDesc">查看本地日志文件尾部内容。</p>
+          </div>
+          <div class="row">
+            <select id="logFileSelect" style="width:170px;" onchange="loadLogs()">
+              <option value="autostart.log">autostart.log</option>
+              <option value="tg-signer.log">tg-signer.log</option>
+              <option value="warn.log">warn.log</option>
+              <option value="error.log">error.log</option>
+            </select>
+            <select id="logLinesSelect" style="width:136px; white-space:nowrap;" onchange="loadLogs()">
+              <option value="80">最近 80 行</option>
+              <option value="150" selected>最近 150 行</option>
+              <option value="400">最近 400 行</option>
+            </select>
+            <input type="text" id="logFilterInput" placeholder="关键词过滤..." style="width:180px;" oninput="renderLogContent()" />
+            <label class="checkbox-row">
+              <input type="checkbox" id="logAutoRefresh" onchange="toggleLogAutoRefresh()" /> 自动刷新 (3s)
+            </label>
+            <button class="btn btn-primary" onclick="loadLogs()">刷新</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="log-box" id="logContentBox">暂无日志</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+<script>
+const KIND_META = {
+  automation: {
+    title: '自动抽奖 / 自动化任务 (automation)',
+    desc: '支持时间窗口监控、主动轮询兜底、论坛话题过滤、内联按钮抢点与通知流。',
+    listHeader: '自动化任务',
+  },
+  signer: {
+    title: '每日定时签到任务 (signer)',
+    desc: '按 Cron 定时向群组/机器人执行发文本、发骰子、点按钮、看图答题等签到动作流。',
+    listHeader: '签到任务',
+  },
+  monitor: {
+    title: '消息监控转发任务 (monitor)',
+    desc: '实时监控目标群组消息，命中关键词或正则后自动转发、回复或 Server酱推送。',
+    listHeader: '监控任务',
+  },
+};
+
+const ACTION_TYPES = [
+  { value: 1, label: '1 - 发送普通文本' },
+  { value: 2, label: '2 - 发送骰子 Emoji' },
+  { value: 3, label: '3 - 点击内联/键盘按钮' },
+  { value: 4, label: '4 - AI 看图选择选项' },
+  { value: 5, label: '5 - AI 回复计算题' },
+];
+
+const state = {
+  view: 'dashboard',
+  kind: 'automation',
+  editorMode: 'form',
+  overview: null,
+  templates: {},
+  tasksByKind: { automation: [], signer: [], monitor: [] },
+  selectedTaskName: '',
+  isNewTask: true,
+  config: {},
+  dialogs: [],
+  rawLogText: '',
+  logTimer: null,
+};
+
+function esc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function toast(message, type = 'info') {
+  const wrap = document.getElementById('toastWrap');
+  if (!wrap) return;
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.setAttribute('role', 'status');
+  el.dataset.toastType = type;
+  el.textContent = message;
+  wrap.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 220);
+  }, type === 'err' ? 7000 : 4500);
+}
+
+function setEditorBanner(message = '', type = 'info') {
+  const el = document.getElementById('editorStatusBanner');
+  if (!el) return;
+  if (!message) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  const palette = {
+    ok: { bg: 'var(--success-soft)', fg: 'var(--success)', bd: '#bbf7d0' },
+    err: { bg: 'var(--danger-soft)', fg: 'var(--danger)', bd: '#fecaca' },
+    info: { bg: 'var(--primary-soft)', fg: 'var(--primary)', bd: '#c7d2fe' },
+  }[type] || { bg: 'var(--primary-soft)', fg: 'var(--primary)', bd: '#c7d2fe' };
+  el.style.background = palette.bg;
+  el.style.color = palette.fg;
+  el.style.border = `1px solid ${palette.bd}`;
+  el.textContent = message;
+  el.classList.remove('hidden');
+}
+
+async function api(path, options = {}) {
+  const opts = {
+    method: options.method || 'GET',
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+  };
+  if (options.body !== undefined) {
+    opts.body = JSON.stringify(options.body);
+  }
+  const resp = await fetch(path, opts);
+  const data = await resp.json().catch(() => ({ ok: false, error: `HTTP ${resp.status}` }));
+  if (!resp.ok || !data.ok) {
+    throw new Error(data.error || `请求失败 (${resp.status})`);
+  }
+  return data.data;
+}
+
+function parseChatIdValue(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (/^-?\d+$/.test(s)) return Number(s);
+  return s;
+}
+
+function parseIntOrNull(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? Math.trunc(n) : null;
+}
+
+function parseFloatOrNull(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseCsvList(raw) {
+  return String(raw ?? '')
+    .split(/[,，\n]/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+function switchView(view, opts = {}) {
+  const preserveEditor = Boolean(opts.preserveEditor);
+  state.view = view;
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.view === view);
+  });
+
+  const isTaskView = ['automation', 'signer', 'monitor'].includes(view);
+  document.getElementById('view-dashboard').classList.toggle('hidden', view !== 'dashboard');
+  document.getElementById('view-task').classList.toggle('hidden', !isTaskView);
+  document.getElementById('view-dialogs').classList.toggle('hidden', view !== 'dialogs');
+  document.getElementById('view-system').classList.toggle('hidden', view !== 'system');
+  document.getElementById('view-logs').classList.toggle('hidden', view !== 'logs');
+
+  if (view === 'dashboard') {
+    refreshOverview();
+  } else if (isTaskView) {
+    if (!preserveEditor) {
+      state.selectedTaskName = '';
+      state.isNewTask = false;
+      state.config = {};
+      document.getElementById('taskNameInput').value = '';
+      document.getElementById('btnDeleteTask').disabled = true;
+      setEditorBanner('');
+    }
+    state.kind = view;
+    const meta = KIND_META[view];
+    document.getElementById('taskViewTitle').textContent = meta.title;
+    document.getElementById('taskViewDesc').textContent = meta.desc;
+    document.getElementById('taskListHeader').textContent = meta.listHeader;
+    loadCurrentKindTasks(preserveEditor);
+  } else if (view === 'system') {
+    refreshSystemView();
+  } else if (view === 'logs') {
+    loadLogs();
+  }
+}
+
+async function refreshAll() {
+  await Promise.all([refreshOverview(), loadTemplates()]);
+}
+
+async function loadTemplates() {
+  try {
+    state.templates = await api('/api/templates');
+    renderTemplateCards();
+  } catch (err) {
+    toast(`加载模板失败: ${err.message}`, 'err');
+  }
+}
+
+function renderTemplateCards() {
+  const mount = document.getElementById('templateCards');
+  const entries = Object.entries(state.templates);
+  mount.innerHTML = entries.map(([key, tpl]) => `
+    <div class="template-card">
+      <div>
+        <div class="row-between" style="margin-bottom:6px;">
+          <span class="badge badge-info">${esc(tpl.kind)}</span>
+        </div>
+        <h4>${esc(tpl.title)}</h4>
+        <p>${esc(tpl.description)}</p>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="useTemplate('${esc(key)}')">使用此模板创建</button>
+    </div>
+  `).join('');
+}
+
+function useTemplate(key) {
+  const tpl = state.templates[key];
+  if (!tpl) return;
+  state.kind = tpl.kind;
+  state.isNewTask = true;
+  state.selectedTaskName = '';
+  state.config = JSON.parse(JSON.stringify(tpl.config));
+  switchView(tpl.kind, { preserveEditor: true });
+  document.getElementById('taskNameInput').value = tpl.suggested_name || '';
+  document.getElementById('btnDeleteTask').disabled = true;
+  renderEditor();
+  setEditorBanner(`已载入模板「${tpl.title}」，修改参数后点击保存即可`, 'info');
+  toast(`已载入模板「${tpl.title}」，修改参数后点击保存即可`, 'info');
+}
+
+async function refreshOverview() {
+  try {
+    const ov = await api('/api/overview');
+    state.overview = ov;
+    document.getElementById('workdirDesc').textContent = `工作目录: ${ov.workdir} · 账号: ${ov.account}`;
+    document.getElementById('navCountAutomation').textContent = ov.task_counts.automation;
+    document.getElementById('navCountSigner').textContent = ov.task_counts.signer;
+    document.getElementById('navCountMonitor').textContent = ov.task_counts.monitor;
+
+    document.getElementById('statSession').innerHTML = ov.session_ok
+      ? '<span class="badge badge-ok">已登录</span>'
+      : '<span class="badge badge-warn">未登录</span>';
+    document.getElementById('statAccount').textContent = `账号名: ${ov.account}`;
+
+    document.getElementById('statProxy').innerHTML = ov.proxy.configured
+      ? '<span class="badge badge-ok">已配置</span>'
+      : '<span class="badge badge-warn">直连/未配置</span>';
+    document.getElementById('statProxyDetail').textContent = ov.proxy.display || '无保存的代理配置';
+
+    const auto = ov.autostart;
+    document.getElementById('statDaemon').innerHTML = auto.running
+      ? `<span class="badge badge-ok">运行中 (PID ${auto.pid})</span>`
+      : '<span class="badge badge-warn">未运行</span>';
+    document.getElementById('statDaemonDetail').textContent = `默认任务: ${auto.task}`;
+
+    document.getElementById('statAutostart').innerHTML = auto.enabled
+      ? '<span class="badge badge-ok">已开启</span>'
+      : '<span class="badge badge-warn">未开启</span>';
+    const total = ov.task_counts.automation + ov.task_counts.signer + ov.task_counts.monitor;
+    document.getElementById('statTaskTotal').textContent = `共 ${total} 个已保存任务`;
+
+    document.getElementById('dashboardTaskCount').textContent = `${total} 个任务`;
+    const listEl = document.getElementById('dashboardTaskList');
+    if (!ov.tasks.length) {
+      listEl.innerHTML = '<div class="empty-state">暂无已保存任务，点击上方模板即可一键创建。</div>';
+    } else {
+      listEl.innerHTML = ov.tasks.map(t => `
+        <div class="task-list-item" onclick="openTaskFromDashboard('${esc(t.kind)}', '${esc(t.name)}')">
+          <div class="task-name">
+            <span>${esc(t.name)}</span>
+            <span class="row" style="gap:6px;">
+              ${t.running_pid ? `<span class="badge badge-ok">运行中 PID=${t.running_pid}</span>` : ''}
+              <span class="badge badge-info">${esc(t.kind)}</span>
+            </span>
+          </div>
+          <div class="task-meta">${esc(t.meta)} · 更新于 ${esc(t.updated_at)}</div>
+        </div>
+      `).join('');
+    }
+  } catch (err) {
+    toast(`读取总览失败: ${err.message}`, 'err');
+  }
+}
+
+async function openTaskFromDashboard(kind, name) {
+  state.kind = kind;
+  switchView(kind, { preserveEditor: true });
+  await loadTaskIntoEditor(kind, name);
+}
+
+async function loadCurrentKindTasks(preserveEditor = false) {
+  try {
+    const items = await api(`/api/tasks?kind=${encodeURIComponent(state.kind)}`);
+    state.tasksByKind[state.kind] = items;
+    renderKindTaskList();
+    if (preserveEditor) {
+      renderEditor();
+      return;
+    }
+    if (!state.selectedTaskName && !state.isNewTask) {
+      if (items.length) {
+        await loadTaskIntoEditor(state.kind, items[0].name);
+      } else {
+        startNewTask(true);
+      }
+    } else if (!state.selectedTaskName && state.isNewTask && (!state.config || !Object.keys(state.config).length)) {
+      if (items.length) {
+        await loadTaskIntoEditor(state.kind, items[0].name);
+      } else {
+        startNewTask(true);
+      }
+    } else {
+      renderEditor();
+    }
+  } catch (err) {
+    toast(`加载任务列表失败: ${err.message}`, 'err');
+  }
+}
+
+function renderKindTaskList() {
+  const items = state.tasksByKind[state.kind] || [];
+  const mount = document.getElementById('kindTaskList');
+  if (!items.length) {
+    mount.innerHTML = '<div class="empty-state">该分类下暂无任务，点击右上角新建。</div>';
+    return;
+  }
+  mount.innerHTML = items.map(t => `
+    <div class="task-list-item ${!state.isNewTask && state.selectedTaskName === t.name ? 'active' : ''}"
+         onclick="loadTaskIntoEditor('${esc(t.kind)}', '${esc(t.name)}')">
+      <div class="task-name">
+        <span>${esc(t.name)}</span>
+        ${t.running_pid ? `<span class="badge badge-ok">PID ${t.running_pid}</span>` : ''}
+      </div>
+      <div class="task-meta">${esc(t.meta)}</div>
+    </div>
+  `).join('');
+}
+
+async function loadTaskIntoEditor(kind, name) {
+  try {
+    const data = await api(`/api/tasks/${encodeURIComponent(kind)}/${encodeURIComponent(name)}`);
+    state.kind = kind;
+    state.selectedTaskName = data.name;
+    state.isNewTask = false;
+    state.config = data.config;
+    document.getElementById('taskNameInput').value = data.name;
+    document.getElementById('btnDeleteTask').disabled = false;
+    renderKindTaskList();
+    renderEditor();
+  } catch (err) {
+    toast(`读取任务失败: ${err.message}`, 'err');
+  }
+}
+
+function defaultBlankConfig(kind) {
+  if (kind === 'automation') {
+    return {
+      active_windows: ['19:55-20:10', '21:55-22:10'],
+      timezone: 'Asia/Shanghai',
+      poll_interval_seconds: 3.0,
+      poll_max_age_seconds: 120,
+      rules: [
+        {
+          id: 'rule_1',
+          enabled: true,
+          triggers: [
+            {
+              id: 'trigger_1',
+              type: 'message',
+              params: {
+                chat_id: -1001111111111,
+                message_thread_id: null,
+                from_user_ids: null,
+                reply_to_me: false,
+                reply_to_message_id: null,
+                include_edited: false,
+                ignore_case: true,
+              },
+            },
+          ],
+          filters: { text_rule: 'regex', text_value: '参与抽奖|活动\\s*#', ignore_case: true },
+          handlers: [
+            {
+              handler: 'click_inline_button',
+              params: {
+                button_text: '参与抽奖',
+                match_mode: 'contains',
+                ignore_case: true,
+                timeout: 20.0,
+                max_retries: 2,
+                retry_interval_seconds: 0.3,
+                dedup_message: true,
+                dedup_regex: null,
+                dedup_on_success_only: true,
+                stop_on_skip: true,
+              },
+            },
+            {
+              handler: 'send_text',
+              params: {
+                chat_id: 'me',
+                text: '[自动抽奖] 状态: {click_status}\n群组: {chat_id}\n返回: {click_result}',
+              },
+            },
+          ],
+          vars: {},
+        },
+      ],
+    };
+  }
+  if (kind === 'signer') {
+    return {
+      _version: 3,
+      sign_at: '0 8 * * *',
+      random_seconds: 60,
+      sign_interval: 1,
+      chats: [
+        {
+          chat_id: '@example_bot',
+          message_thread_id: null,
+          name: '示例签到目标',
+          delete_after: null,
+          actions: [{ action: 1, text: '/checkin' }],
+          action_interval: 1,
+        },
+      ],
+    };
+  }
+  return {
+    match_cfgs: [
+      {
+        chat_id: -1001111111111,
+        rule: 'contains',
+        rule_value: '关键词',
+        from_user_ids: null,
+        always_ignore_me: true,
+        default_send_text: null,
+        ai_reply: false,
+        ai_prompt: null,
+        send_text_search_regex: null,
+        send_text_template: null,
+        delete_after: null,
+        ignore_case: true,
+        forward_to_chat_id: null,
+        external_forwards: null,
+        push_via_server_chan: false,
+        server_chan_send_key: null,
+      },
+    ],
+  };
+}
+
+function startNewTask(silent = false) {
+  state.isNewTask = true;
+  state.selectedTaskName = '';
+  state.config = defaultBlankConfig(state.kind);
+  document.getElementById('taskNameInput').value = '';
+  document.getElementById('btnDeleteTask').disabled = true;
+  renderKindTaskList();
+  renderEditor();
+  if (!silent) toast('已新建空白任务表单，请填写任务名称与参数', 'info');
+}
+
+function setEditorMode(mode) {
+  if (mode === state.editorMode) return;
+  if (state.editorMode === 'json' && mode === 'form') {
+    try {
+      state.config = JSON.parse(document.getElementById('jsonTextarea').value || '{}');
+    } catch (err) {
+      toast(`JSON 语法错误，无法切换回表单: ${err.message}`, 'err');
+      return;
+    }
+  }
+  state.editorMode = mode;
+  document.getElementById('modeTabForm').classList.toggle('active', mode === 'form');
+  document.getElementById('modeTabJson').classList.toggle('active', mode === 'json');
+  document.getElementById('formEditorMount').classList.toggle('hidden', mode !== 'form');
+  document.getElementById('jsonEditorMount').classList.toggle('hidden', mode !== 'json');
+  renderEditor();
+}
+
+function syncJsonTextarea() {
+  document.getElementById('jsonTextarea').value = JSON.stringify(state.config, null, 2);
+}
+
+function renderEditor() {
+  syncJsonTextarea();
+  if (state.editorMode !== 'form') return;
+  const mount = document.getElementById('formEditorMount');
+  if (state.kind === 'automation') {
+    renderAutomationForm(mount);
+  } else if (state.kind === 'signer') {
+    renderSignerForm(mount);
+  } else {
+    renderMonitorForm(mount);
+  }
+}
+
+/* ==================== AUTOMATION FORM ==================== */
+function renderAutomationForm(mount) {
+  const cfg = state.config;
+  if (!Array.isArray(cfg.rules)) cfg.rules = [];
+  const windowsText = (cfg.active_windows || []).join(', ');
+
+  let html = `
+    <div class="subcard">
+      <div class="subcard-header"><strong>全局监控窗口与轮询兜底</strong></div>
+      <div class="row">
+        <div class="field">
+          <label>监控时间窗口 (active_windows)</label>
+          <input type="text" value="${esc(windowsText)}" placeholder="留空=全天候，多个用逗号分隔如 19:55-20:10, 21:55-22:10"
+                 onchange="updateAutoGlobal('active_windows', this.value)" />
+        </div>
+        <div class="field" style="max-width:190px;">
+          <label>时区 (timezone)</label>
+          <input type="text" value="${esc(cfg.timezone || 'Asia/Shanghai')}"
+                 onchange="updateAutoGlobal('timezone', this.value)" />
+        </div>
+        <div class="field" style="max-width:150px;">
+          <label>主动轮询间隔 (秒)</label>
+          <input type="number" step="0.5" min="0.5" max="300" value="${cfg.poll_interval_seconds ?? ''}" placeholder="留空关闭，建议 3"
+                 onchange="updateAutoGlobal('poll_interval_seconds', this.value)" />
+        </div>
+        <div class="field" style="max-width:140px;">
+          <label>轮询最大时效 (秒)</label>
+          <input type="number" min="5" max="3600" value="${cfg.poll_max_age_seconds ?? 120}"
+                 onchange="updateAutoGlobal('poll_max_age_seconds', this.value)" />
+        </div>
+      </div>
+    </div>
+    <div class="row-between" style="margin-bottom:10px;">
+      <strong>规则列表 (${cfg.rules.length})</strong>
+      <button class="btn btn-sm btn-primary" onclick="addAutoRule()">+ 新增规则</button>
+    </div>
+  `;
+
+  cfg.rules.forEach((rule, rIdx) => {
+    const triggers = Array.isArray(rule.triggers) ? rule.triggers : [];
+    const handlers = Array.isArray(rule.handlers) ? rule.handlers : [];
+    const flt = rule.filters || { text_rule: 'all', text_value: '', ignore_case: true };
+
+    html += `
+      <div class="subcard">
+        <div class="subcard-header">
+          <div class="row">
+            <strong>规则 #${rIdx + 1}</strong>
+            <input type="text" value="${esc(rule.id || '')}" style="width:190px;" placeholder="规则 ID"
+                   onchange="state.config.rules[${rIdx}].id = this.value.trim(); syncJsonTextarea();" />
+            <label class="checkbox-row">
+              <input type="checkbox" ${rule.enabled !== false ? 'checked' : ''}
+                     onchange="state.config.rules[${rIdx}].enabled = this.checked; syncJsonTextarea();" /> 启用
+            </label>
+          </div>
+          <button class="btn btn-sm btn-danger" onclick="removeAutoRule(${rIdx})">删除规则</button>
+        </div>
+
+        <div class="row-between" style="margin-bottom:6px;">
+          <span style="font-size:12.5px; font-weight:600; color:#334155;">触发目标 (triggers)</span>
+          <button class="btn btn-sm" onclick="addAutoTrigger(${rIdx})">+ 添加群组/话题触发</button>
+        </div>
+        ${triggers.map((t, tIdx) => {
+          const p = t.params || {};
+          const chatVal = p.chat_id ?? (Array.isArray(p.chat_ids) ? p.chat_ids.join(', ') : '');
+          const threadVal = p.message_thread_id ?? (Array.isArray(p.message_thread_ids) ? p.message_thread_ids.join(', ') : '');
+          const fromVal = Array.isArray(p.from_user_ids) ? p.from_user_ids.join(', ') : '';
+          return `
+            <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:8px;">
+              <div class="row">
+                <div class="field" style="margin-bottom:6px;">
+                  <label>群组 ID / @用户名（多个逗号分隔）</label>
+                  <input type="text" value="${esc(chatVal)}" placeholder="例如 -1001111111111"
+                         onchange="updateAutoTriggerChats(${rIdx}, ${tIdx}, this.value)" />
+                </div>
+                <div class="field" style="margin-bottom:6px; max-width:190px;">
+                  <label>话题 ID (message_thread_id)</label>
+                  <input type="text" value="${esc(threadVal)}" placeholder="留空不限话题"
+                         onchange="updateAutoTriggerThreads(${rIdx}, ${tIdx}, this.value)" />
+                </div>
+                <div class="field" style="margin-bottom:6px; max-width:210px;">
+                  <label>限定发送者 (可选，逗号分隔)</label>
+                  <input type="text" value="${esc(fromVal)}" placeholder="留空匹配所有人"
+                         onchange="updateAutoTriggerUsers(${rIdx}, ${tIdx}, this.value)" />
+                </div>
+              </div>
+              <div class="row-between">
+                <label class="checkbox-row">
+                  <input type="checkbox" ${p.include_edited ? 'checked' : ''}
+                         onchange="state.config.rules[${rIdx}].triggers[${tIdx}].params.include_edited = this.checked; syncJsonTextarea();" />
+                  响应编辑消息 (include_edited)
+                </label>
+                <button class="btn btn-sm btn-danger" onclick="removeAutoTrigger(${rIdx}, ${tIdx})">移除</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+
+        <div class="row" style="margin-top:8px;">
+          <div class="field" style="max-width:150px;">
+            <label>文本过滤规则</label>
+            <select onchange="updateAutoFilter(${rIdx}, 'text_rule', this.value)">
+              ${['regex', 'contains', 'exact', 'all'].map(r => `<option value="${r}" ${flt.text_rule === r ? 'selected' : ''}>${r}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>匹配关键词 / 正则 (text_value)</label>
+            <input type="text" value="${esc(flt.text_value || '')}" placeholder="例如 参与抽奖|活动\\s*#|礼包"
+                   onchange="updateAutoFilter(${rIdx}, 'text_value', this.value)" />
+          </div>
+        </div>
+
+        <div class="row-between" style="margin: 6px 0;">
+          <span style="font-size:12.5px; font-weight:600; color:#334155;">执行动作链 (handlers)</span>
+          <div class="row" style="gap:6px;">
+            <button class="btn btn-sm" onclick="addAutoHandler(${rIdx}, 'click_inline_button')">+ 点抽奖按钮</button>
+            <button class="btn btn-sm" onclick="addAutoHandler(${rIdx}, 'extract_regex')">+ 正则提取</button>
+            <button class="btn btn-sm" onclick="addAutoHandler(${rIdx}, 'send_text')">+ 发消息通知</button>
+            <button class="btn btn-sm" onclick="addAutoHandler(${rIdx}, 'forward')">+ 转发消息</button>
+          </div>
+        </div>
+        ${handlers.map((h, hIdx) => renderAutoHandlerItem(rIdx, hIdx, h)).join('')}
+      </div>
+    `;
+  });
+
+  mount.innerHTML = html;
+}
+
+function renderAutoHandlerItem(rIdx, hIdx, h) {
+  const p = h.params || {};
+  let body = '';
+  if (h.handler === 'click_inline_button') {
+    body = `
+      <div class="row">
+        <div class="field" style="margin-bottom:4px;">
+          <label>按钮关键字 (button_text)</label>
+          <input type="text" value="${esc(p.button_text ?? '参与抽奖')}"
+                 onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.button_text = this.value; syncJsonTextarea();" />
+        </div>
+        <div class="field" style="margin-bottom:4px; max-width:120px;">
+          <label>超时 (秒)</label>
+          <input type="number" step="1" value="${p.timeout ?? 20}"
+                 onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.timeout = Number(this.value) || 20; syncJsonTextarea();" />
+        </div>
+        <div class="field" style="margin-bottom:4px; max-width:110px;">
+          <label>重试次数</label>
+          <input type="number" min="0" max="5" value="${p.max_retries ?? 2}"
+                 onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.max_retries = Number(this.value) || 0; syncJsonTextarea();" />
+        </div>
+        <div class="field" style="margin-bottom:4px;">
+          <label>跨群活动号去重正则 (留空=多群都点)</label>
+          <input type="text" value="${esc(p.dedup_regex ?? '')}" placeholder="留空表示所有群都点击"
+                 onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.dedup_regex = this.value.trim() || null; syncJsonTextarea();" />
+        </div>
+      </div>
+    `;
+  } else if (h.handler === 'extract_regex') {
+    body = `
+      <div class="row">
+        <div class="field" style="margin-bottom:4px;">
+          <label>提取正则 (pattern)</label>
+          <input type="text" value="${esc(p.pattern || '')}"
+                 onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.pattern = this.value; syncJsonTextarea();" />
+        </div>
+        <div class="field" style="margin-bottom:4px; max-width:180px;">
+          <label>写入变量名 (var)</label>
+          <input type="text" value="${esc(p.var || '')}"
+                 onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.var = this.value; syncJsonTextarea();" />
+        </div>
+      </div>
+    `;
+  } else if (h.handler === 'send_text' || h.handler === 'reply_text') {
+    body = `
+      <div class="row">
+        <div class="field" style="margin-bottom:4px; max-width:160px;">
+          <label>目标 chat_id</label>
+          <input type="text" value="${esc(p.chat_id ?? 'me')}"
+                 onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.chat_id = parseChatIdValue(this.value); syncJsonTextarea();" />
+        </div>
+        <div class="field" style="margin-bottom:4px;">
+          <label>发送文本模板</label>
+          <input type="text" value="${esc(p.text || '')}"
+                 onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.text = this.value; syncJsonTextarea();" />
+        </div>
+      </div>
+    `;
+  } else if (h.handler === 'forward') {
+    body = `
+      <div class="field" style="margin-bottom:4px; max-width:240px;">
+        <label>转发目标 chat_id</label>
+        <input type="text" value="${esc(p.chat_id ?? 'me')}"
+               onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.chat_id = parseChatIdValue(this.value); syncJsonTextarea();" />
+      </div>
+    `;
+  } else {
+    body = `<div style="font-size:12px; color:var(--text-muted); font-family:var(--mono);">${esc(JSON.stringify(p))}</div>`;
+  }
+  return `
+    <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:8px;">
+      <div class="row-between" style="margin-bottom:6px;">
+        <span class="badge badge-info">${hIdx + 1}. ${esc(h.handler)}</span>
+        <button class="btn btn-sm btn-danger" onclick="removeAutoHandler(${rIdx}, ${hIdx})">移除</button>
+      </div>
+      ${body}
+    </div>
+  `;
+}
+
+function updateAutoGlobal(field, raw) {
+  if (field === 'active_windows') {
+    const arr = parseCsvList(raw);
+    state.config.active_windows = arr.length ? arr : null;
+  } else if (field === 'timezone') {
+    state.config.timezone = raw.trim() || null;
+  } else if (field === 'poll_interval_seconds') {
+    state.config.poll_interval_seconds = parseFloatOrNull(raw);
+  } else if (field === 'poll_max_age_seconds') {
+    state.config.poll_max_age_seconds = parseIntOrNull(raw) ?? 120;
+  }
+  syncJsonTextarea();
+}
+
+function addAutoRule() {
+  const n = state.config.rules.length + 1;
+  state.config.rules.push({
+    id: `rule_${n}`,
+    enabled: true,
+    triggers: [{ id: `trigger_${n}`, type: 'message', params: { chat_id: -1001111111111, message_thread_id: null, include_edited: false, ignore_case: true } }],
+    filters: { text_rule: 'contains', text_value: '关键词', ignore_case: true },
+    handlers: [{ handler: 'forward', params: { chat_id: 'me' } }],
+    vars: {},
+  });
+  renderEditor();
+}
+function removeAutoRule(rIdx) { state.config.rules.splice(rIdx, 1); renderEditor(); }
+function addAutoTrigger(rIdx) {
+  state.config.rules[rIdx].triggers.push({
+    id: `group_${state.config.rules[rIdx].triggers.length + 1}`,
+    type: 'message',
+    params: { chat_id: -1001111111111, message_thread_id: null, include_edited: false, ignore_case: true },
+  });
+  renderEditor();
+}
+function removeAutoTrigger(rIdx, tIdx) { state.config.rules[rIdx].triggers.splice(tIdx, 1); renderEditor(); }
+function updateAutoTriggerChats(rIdx, tIdx, raw) {
+  const vals = parseCsvList(raw).map(parseChatIdValue);
+  const p = state.config.rules[rIdx].triggers[tIdx].params;
+  if (vals.length <= 1) {
+    p.chat_id = vals[0] ?? null;
+    p.chat_ids = null;
+  } else {
+    p.chat_id = null;
+    p.chat_ids = vals;
+  }
+  syncJsonTextarea();
+}
+function updateAutoTriggerThreads(rIdx, tIdx, raw) {
+  const vals = parseCsvList(raw).map(parseIntOrNull).filter(v => v !== null);
+  const p = state.config.rules[rIdx].triggers[tIdx].params;
+  if (!vals.length) {
+    p.message_thread_id = null;
+    p.message_thread_ids = null;
+  } else if (vals.length === 1) {
+    p.message_thread_id = vals[0];
+    p.message_thread_ids = null;
+  } else {
+    p.message_thread_id = null;
+    p.message_thread_ids = vals;
+  }
+  syncJsonTextarea();
+}
+function updateAutoTriggerUsers(rIdx, tIdx, raw) {
+  const vals = parseCsvList(raw).map(parseChatIdValue);
+  state.config.rules[rIdx].triggers[tIdx].params.from_user_ids = vals.length ? vals : null;
+  syncJsonTextarea();
+}
+function updateAutoFilter(rIdx, key, val) {
+  if (!state.config.rules[rIdx].filters) {
+    state.config.rules[rIdx].filters = { text_rule: 'all', text_value: null, ignore_case: true };
+  }
+  state.config.rules[rIdx].filters[key] = val;
+  syncJsonTextarea();
+}
+function addAutoHandler(rIdx, type) {
+  const defaults = {
+    click_inline_button: { button_text: '参与抽奖', match_mode: 'contains', ignore_case: true, timeout: 20.0, max_retries: 2, retry_interval_seconds: 0.3, dedup_message: true, dedup_regex: null, dedup_on_success_only: true, stop_on_skip: true },
+    extract_regex: { pattern: '活动\\s*#(\\d+)', var: 'activity_id' },
+    send_text: { chat_id: 'me', text: '[自动通知] 群组: {chat_id}\n内容: {text}' },
+    forward: { chat_id: 'me' },
+  };
+  state.config.rules[rIdx].handlers.push({ handler: type, params: defaults[type] || {} });
+  renderEditor();
+}
+function removeAutoHandler(rIdx, hIdx) { state.config.rules[rIdx].handlers.splice(hIdx, 1); renderEditor(); }
+
+/* ==================== SIGNER FORM ==================== */
+function renderSignerForm(mount) {
+  const cfg = state.config;
+  if (!Array.isArray(cfg.chats)) cfg.chats = [];
+  let html = `
+    <div class="subcard">
+      <div class="subcard-header"><strong>签到定时设置</strong></div>
+      <div class="row">
+        <div class="field">
+          <label>签到时间 (sign_at，支持 Cron 或 HH:MM:SS)</label>
+          <input type="text" id="signerSignAt" value="${esc(cfg.sign_at || '0 8 * * *')}"
+                 onchange="state.config.sign_at = this.value.trim(); syncJsonTextarea();" />
+          <div class="row" style="gap:6px; margin-top:4px;">
+            <span class="chip" onclick="setSignerCron('0 6 * * *')">每天 06:00</span>
+            <span class="chip" onclick="setSignerCron('0 8 * * *')">每天 08:00</span>
+            <span class="chip" onclick="setSignerCron('30 9 * * *')">每天 09:30</span>
+            <span class="chip" onclick="setSignerCron('5 0 * * *')">每天 00:05</span>
+          </div>
+        </div>
+        <div class="field" style="max-width:160px;">
+          <label>随机延迟上限 (秒)</label>
+          <input type="number" min="0" value="${cfg.random_seconds ?? 0}"
+                 onchange="state.config.random_seconds = Number(this.value) || 0; syncJsonTextarea();" />
+        </div>
+        <div class="field" style="max-width:160px;">
+          <label>群组间隔 (秒)</label>
+          <input type="number" min="0" value="${cfg.sign_interval ?? 1}"
+                 onchange="state.config.sign_interval = Number(this.value) || 1; syncJsonTextarea();" />
+        </div>
+      </div>
+    </div>
+    <div class="row-between" style="margin-bottom:10px;">
+      <strong>签到目标列表 (${cfg.chats.length})</strong>
+      <button class="btn btn-sm btn-primary" onclick="addSignerChat()">+ 新增签到目标</button>
+    </div>
+  `;
+
+  cfg.chats.forEach((chat, cIdx) => {
+    const actions = Array.isArray(chat.actions) ? chat.actions : [];
+    html += `
+      <div class="subcard">
+        <div class="subcard-header">
+          <strong>目标 #${cIdx + 1} ${chat.name ? '· ' + esc(chat.name) : ''}</strong>
+          <button class="btn btn-sm btn-danger" onclick="removeSignerChat(${cIdx})">删除目标</button>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>目标 chat_id / @username</label>
+            <input type="text" value="${esc(chat.chat_id ?? '')}" placeholder="例如 @sign_bot 或 -1001111111111"
+                   onchange="state.config.chats[${cIdx}].chat_id = parseChatIdValue(this.value); syncJsonTextarea();" />
+          </div>
+          <div class="field">
+            <label>备注名称 (name)</label>
+            <input type="text" value="${esc(chat.name ?? '')}" placeholder="便于识别"
+                   onchange="state.config.chats[${cIdx}].name = this.value.trim() || null; syncJsonTextarea();" />
+          </div>
+          <div class="field" style="max-width:160px;">
+            <label>话题 ID (可选)</label>
+            <input type="text" value="${esc(chat.message_thread_id ?? '')}"
+                   onchange="state.config.chats[${cIdx}].message_thread_id = parseIntOrNull(this.value); syncJsonTextarea();" />
+          </div>
+          <div class="field" style="max-width:140px;">
+            <label>自动撤回 (秒)</label>
+            <input type="text" value="${esc(chat.delete_after ?? '')}" placeholder="留空不撤回"
+                   onchange="state.config.chats[${cIdx}].delete_after = parseIntOrNull(this.value); syncJsonTextarea();" />
+          </div>
+        </div>
+        <div class="row-between" style="margin:6px 0;">
+          <span style="font-size:12.5px; font-weight:600;">签到动作流 (actions)</span>
+          <button class="btn btn-sm" onclick="addSignerAction(${cIdx})">+ 添加动作</button>
+        </div>
+        ${actions.map((act, aIdx) => `
+          <div class="row" style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin-bottom:6px;">
+            <select style="width:210px;" onchange="changeSignerActionType(${cIdx}, ${aIdx}, Number(this.value))">
+              ${ACTION_TYPES.map(o => `<option value="${o.value}" ${act.action === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
+            </select>
+            ${act.action === 1 || act.action === 3 ? `
+              <input type="text" style="flex:1;" value="${esc(act.text ?? '')}" placeholder="${act.action === 1 ? '输入要发送的签到文本，如 /checkin' : '输入按钮文本，如 签到'}"
+                     onchange="state.config.chats[${cIdx}].actions[${aIdx}].text = this.value; syncJsonTextarea();" />
+            ` : act.action === 2 ? `
+              <select style="width:120px;" onchange="state.config.chats[${cIdx}].actions[${aIdx}].dice = this.value; syncJsonTextarea();">
+                ${['🎲', '🎯', '🏀', '⚽', '🎳', '🎰'].map(d => `<option value="${d}" ${act.dice === d ? 'selected' : ''}>${d}</option>`).join('')}
+              </select>
+            ` : `<span style="flex:1; font-size:12px; color:var(--text-muted);">将调用大模型自动识别并作答</span>`}
+            <button class="btn btn-sm btn-danger" onclick="removeSignerAction(${cIdx}, ${aIdx})">移除</button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  });
+
+  mount.innerHTML = html;
+}
+
+function setSignerCron(expr) {
+  state.config.sign_at = expr;
+  document.getElementById('signerSignAt').value = expr;
+  syncJsonTextarea();
+}
+function addSignerChat() {
+  state.config.chats.push({
+    chat_id: '@example_bot',
+    message_thread_id: null,
+    name: `目标 ${state.config.chats.length + 1}`,
+    delete_after: null,
+    actions: [{ action: 1, text: '/checkin' }],
+    action_interval: 1,
+  });
+  renderEditor();
+}
+function removeSignerChat(cIdx) { state.config.chats.splice(cIdx, 1); renderEditor(); }
+function addSignerAction(cIdx) { state.config.chats[cIdx].actions.push({ action: 1, text: '签到' }); renderEditor(); }
+function removeSignerAction(cIdx, aIdx) { state.config.chats[cIdx].actions.splice(aIdx, 1); renderEditor(); }
+function changeSignerActionType(cIdx, aIdx, typ) {
+  if (typ === 1) state.config.chats[cIdx].actions[aIdx] = { action: 1, text: '/checkin' };
+  else if (typ === 2) state.config.chats[cIdx].actions[aIdx] = { action: 2, dice: '🎲' };
+  else if (typ === 3) state.config.chats[cIdx].actions[aIdx] = { action: 3, text: '签到' };
+  else state.config.chats[cIdx].actions[aIdx] = { action: typ };
+  renderEditor();
+}
+
+/* ==================== MONITOR FORM ==================== */
+function renderMonitorForm(mount) {
+  const cfg = state.config;
+  if (!Array.isArray(cfg.match_cfgs)) cfg.match_cfgs = [];
+  let html = `
+    <div class="row-between" style="margin-bottom:10px;">
+      <strong>监控匹配规则 (${cfg.match_cfgs.length})</strong>
+      <button class="btn btn-sm btn-primary" onclick="addMonitorRule()">+ 新增监控规则</button>
+    </div>
+  `;
+  cfg.match_cfgs.forEach((m, idx) => {
+    const usersStr = Array.isArray(m.from_user_ids) ? m.from_user_ids.join(', ') : '';
+    html += `
+      <div class="subcard">
+        <div class="subcard-header">
+          <strong>监控规则 #${idx + 1}</strong>
+          <button class="btn btn-sm btn-danger" onclick="removeMonitorRule(${idx})">删除</button>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>监控目标 chat_id / @username</label>
+            <input type="text" value="${esc(m.chat_id ?? '')}"
+                   onchange="state.config.match_cfgs[${idx}].chat_id = parseChatIdValue(this.value); syncJsonTextarea();" />
+          </div>
+          <div class="field" style="max-width:140px;">
+            <label>匹配模式 (rule)</label>
+            <select onchange="state.config.match_cfgs[${idx}].rule = this.value; syncJsonTextarea();">
+              ${['contains', 'exact', 'regex', 'all'].map(r => `<option value="${r}" ${m.rule === r ? 'selected' : ''}>${r}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>关键词 / 正则 (rule_value)</label>
+            <input type="text" value="${esc(m.rule_value ?? '')}"
+                   onchange="state.config.match_cfgs[${idx}].rule_value = this.value || null; syncJsonTextarea();" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>自动转发到 chat_id / @username</label>
+            <input type="text" value="${esc(m.forward_to_chat_id ?? '')}" placeholder="例如 -1001111111111 或 @username，留空不转发"
+                   onchange="state.config.match_cfgs[${idx}].forward_to_chat_id = this.value.trim() ? parseChatIdValue(this.value) : null; syncJsonTextarea();" />
+          </div>
+          <div class="field">
+            <label>自动回复文本 (default_send_text)</label>
+            <input type="text" value="${esc(m.default_send_text ?? '')}" placeholder="留空不回复"
+                   onchange="state.config.match_cfgs[${idx}].default_send_text = this.value || null; syncJsonTextarea();" />
+          </div>
+          <div class="field">
+            <label>限定发送者 (逗号分隔，可选)</label>
+            <input type="text" value="${esc(usersStr)}"
+                   onchange="state.config.match_cfgs[${idx}].from_user_ids = parseCsvList(this.value).length ? parseCsvList(this.value).map(parseChatIdValue) : null; syncJsonTextarea();" />
+          </div>
+        </div>
+        <div class="row">
+          <label class="checkbox-row">
+            <input type="checkbox" ${m.always_ignore_me ? 'checked' : ''}
+                   onchange="state.config.match_cfgs[${idx}].always_ignore_me = this.checked; syncJsonTextarea();" /> 忽略自己发的消息
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" ${m.ignore_case !== false ? 'checked' : ''}
+                   onchange="state.config.match_cfgs[${idx}].ignore_case = this.checked; syncJsonTextarea();" /> 忽略大小写
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" ${m.push_via_server_chan ? 'checked' : ''}
+                   onchange="state.config.match_cfgs[${idx}].push_via_server_chan = this.checked; syncJsonTextarea();" /> Server酱推送
+          </label>
+        </div>
+      </div>
+    `;
+  });
+  mount.innerHTML = html;
+}
+function addMonitorRule() {
+  state.config.match_cfgs.push({
+    chat_id: -1001111111111, rule: 'contains', rule_value: '关键词', from_user_ids: null,
+    always_ignore_me: true, default_send_text: null, ai_reply: false, ai_prompt: null,
+    send_text_search_regex: null, send_text_template: null, delete_after: null, ignore_case: true,
+    forward_to_chat_id: null, external_forwards: null, push_via_server_chan: false, server_chan_send_key: null,
+  });
+  renderEditor();
+}
+function removeMonitorRule(idx) { state.config.match_cfgs.splice(idx, 1); renderEditor(); }
+
+/* ==================== SAVE / VALIDATE / DELETE ==================== */
+function getPayloadForSubmit() {
+  if (state.editorMode === 'json') {
+    state.config = JSON.parse(document.getElementById('jsonTextarea').value || '{}');
+  }
+  return state.config;
+}
+
+async function validateCurrentTask() {
+  try {
+    const payload = getPayloadForSubmit();
+    const res = await api(`/api/tasks/${encodeURIComponent(state.kind)}/check/validate`, {
+      method: 'POST',
+      body: { config: payload },
+    });
+    state.config = res.config;
+    renderEditor();
+    setEditorBanner('✅ 配置校验通过！', 'ok');
+    toast('配置校验通过！', 'ok');
+  } catch (err) {
+    setEditorBanner(`❌ ${err.message}`, 'err');
+    toast(err.message, 'err');
+  }
+}
+
+async function saveCurrentTask() {
+  const name = document.getElementById('taskNameInput').value.trim();
+  if (!name) {
+    setEditorBanner('❌ 请先填写任务名称（例如 lottery / daily_sign）', 'err');
+    toast('请先填写任务名称（例如 lottery / daily_sign）', 'err');
+    document.getElementById('taskNameInput').focus();
+    return;
+  }
+  try {
+    const payload = getPayloadForSubmit();
+    const saved = await api(`/api/tasks/${encodeURIComponent(state.kind)}/${encodeURIComponent(name)}`, {
+      method: 'POST',
+      body: { config: payload },
+    });
+    state.selectedTaskName = saved.name;
+    state.isNewTask = false;
+    state.config = saved.config;
+    document.getElementById('btnDeleteTask').disabled = false;
+    await Promise.all([loadCurrentKindTasks(true), refreshOverview()]);
+    setEditorBanner(`✅ 已保存任务 ${saved.kind}/${saved.name}`, 'ok');
+    toast(`已保存任务 ${saved.kind}/${saved.name}`, 'ok');
+  } catch (err) {
+    setEditorBanner(`❌ ${err.message}`, 'err');
+    toast(err.message, 'err');
+  }
+}
+
+async function deleteCurrentTask() {
+  const name = state.selectedTaskName;
+  if (!name || state.isNewTask) return;
+  if (!confirm(`确定要删除任务「${state.kind}/${name}」的配置吗？`)) return;
+  try {
+    await api(`/api/tasks/${encodeURIComponent(state.kind)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    state.selectedTaskName = '';
+    state.isNewTask = true;
+    await Promise.all([loadCurrentKindTasks(), refreshOverview()]);
+    toast(`已删除任务 ${state.kind}/${name}`, 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+/* ==================== DIALOGS ==================== */
+async function fetchDialogs() {
+  const btn = document.getElementById('btnFetchDialogs');
+  btn.disabled = true;
+  btn.textContent = '拉取中...';
+  try {
+    state.dialogs = await api('/api/dialogs?limit=40');
+    renderDialogs();
+    toast(`已拉取 ${state.dialogs.length} 个对话`, 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '拉取最近对话';
+  }
+}
+
+function copyText(text, label) {
+  navigator.clipboard?.writeText(String(text))
+    .then(() => toast(`已复制${label}: ${text}`, 'ok'))
+    .catch(() => toast(`${label}: ${text}`, 'info'));
+}
+
+function renderDialogs() {
+  const mount = document.getElementById('dialogsMount');
+  const q = (document.getElementById('dialogSearchInput').value || '').trim().toLowerCase();
+  const list = state.dialogs.filter(d => {
+    if (!q) return true;
+    const inChat = `${d.title} ${d.id} ${d.username}`.toLowerCase().includes(q);
+    const inTopic = (d.topics || []).some(t => `${t.title} ${t.id}`.toLowerCase().includes(q));
+    return inChat || inTopic;
+  });
+  if (!list.length) {
+    mount.innerHTML = '<div class="empty-state">未匹配到对话，请点击「拉取最近对话」或调整关键词。</div>';
+    return;
+  }
+  mount.innerHTML = list.map(d => `
+    <div class="dialog-card">
+      <div class="row-between">
+        <div>
+          <strong>${esc(d.title)}</strong>
+          <span class="badge badge-info" style="margin-left:6px;">${esc(d.type)}</span>
+          ${d.username ? `<span style="margin-left:6px; color:var(--text-muted); font-size:12.5px;">${esc(d.username)}</span>` : ''}
+        </div>
+        <button class="btn btn-sm" onclick="copyText('${esc(d.id)}', '群组 ID')">复制 chat_id: ${esc(d.id)}</button>
+      </div>
+      ${d.topics && d.topics.length ? `
+        <div style="margin-top:8px;">
+          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:2px;">论坛话题（点击复制 message_thread_id）：</div>
+          ${d.topics.map(t => `
+            <span class="topic-pill" onclick="copyText('${esc(t.id)}', '话题 ID')">
+              #${esc(t.id)} · ${esc(t.title)}
+            </span>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `).join('');
+}
+
+/* ==================== PROXY & AUTOSTART ==================== */
+async function refreshSystemView() {
+  await refreshOverview();
+  const sel = document.getElementById('autostartTaskSelect');
+  const autoTasks = (state.overview?.tasks || []).filter(t => t.kind === 'automation').map(t => t.name);
+  const opts = autoTasks.length ? autoTasks : ['lottery'];
+  const prev = sel.value || state.overview?.autostart?.task || opts[0];
+  sel.innerHTML = opts.map(n => `<option value="${esc(n)}" ${n === prev ? 'selected' : ''}>${esc(n)}</option>`).join('');
+
+  renderProxyInfo(state.overview.proxy);
+  await refreshAutostartStatus();
+}
+
+function renderProxyInfo(p) {
+  const badge = document.getElementById('proxyBadge');
+  const disp = document.getElementById('proxyCurrentDisplay');
+  if (p.configured) {
+    badge.className = 'badge badge-ok';
+    badge.textContent = p.test ? (p.test.ok ? `连通 ${p.test.latency_ms}ms` : '连接失败') : '已配置';
+    if (p.test && !p.test.ok) badge.className = 'badge badge-err';
+    disp.textContent = p.display + (p.test && p.test.error ? ` (${p.test.error})` : '');
+  } else {
+    badge.className = 'badge badge-warn';
+    badge.textContent = '未配置';
+    disp.textContent = '当前未配置代理（直连/TUN 模式）';
+  }
+}
+
+async function saveProxy(fromSystem) {
+  try {
+    const body = fromSystem
+      ? { from_system: true, test: true }
+      : { source: document.getElementById('proxySourceInput').value, test: true };
+    const data = await api('/api/proxy', { method: 'POST', body });
+    renderProxyInfo(data);
+    toast(data.test?.ok ? `代理已保存并连通 (${data.test.latency_ms}ms)` : `代理已保存: ${data.display}`, data.test?.ok ? 'ok' : 'info');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function testCurrentProxy() {
+  try {
+    const data = await api('/api/proxy?test=1');
+    renderProxyInfo(data);
+    if (!data.configured) toast('尚未配置代理', 'info');
+    else if (data.test?.ok) toast(`代理连通正常 (${data.test.latency_ms}ms)`, 'ok');
+    else toast(`代理连接失败: ${data.test?.error || '未知错误'}`, 'err');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function clearProxy() {
+  try {
+    const data = await api('/api/proxy', { method: 'DELETE' });
+    renderProxyInfo(data);
+    toast('已清除保存的代理配置', 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function refreshAutostartStatus() {
+  const task = document.getElementById('autostartTaskSelect').value || 'lottery';
+  try {
+    const st = await api(`/api/autostart?task=${encodeURIComponent(task)}`);
+    const badge = document.getElementById('daemonBadge');
+    badge.className = st.running ? 'badge badge-ok' : 'badge badge-warn';
+    badge.textContent = st.running ? `运行中 PID=${st.pid}` : '未运行';
+    document.getElementById('autostartInfoBox').innerHTML = `
+      <div><strong>账号会话 (${esc(st.account)})：</strong>${st.session_ok ? '✅ 已登录' : '⚠️ 未检测到 session'}</div>
+      <div style="margin-top:4px;"><strong>开机自启 (${esc(st.reg_name)})：</strong>${st.enabled ? '✅ 已开启' : '未开启'}</div>
+      ${st.command ? `<div style="margin-top:4px; font-family:var(--mono); font-size:11.5px; color:var(--text-muted); word-break:break-all;">${esc(st.command)}</div>` : ''}
+    `;
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function runAutostartAction(action) {
+  const task = document.getElementById('autostartTaskSelect').value || 'lottery';
+  try {
+    await api(`/api/autostart/${action}`, { method: 'POST', body: { task } });
+    await Promise.all([refreshAutostartStatus(), refreshOverview()]);
+    toast(`已执行操作: ${action} (${task})`, 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+/* ==================== LOGS ==================== */
+async function loadLogs() {
+  const file = document.getElementById('logFileSelect').value;
+  const lines = document.getElementById('logLinesSelect').value;
+  try {
+    const data = await api(`/api/logs?file=${encodeURIComponent(file)}&lines=${lines}`);
+    state.rawLogText = data.content || '';
+    document.getElementById('logPathDesc').textContent = data.exists
+      ? `${data.path}（显示末尾 ${data.line_count} / 共 ${data.total_lines} 行）`
+      : `${data.path}（尚无日志文件）`;
+    renderLogContent();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function renderLogContent() {
+  const box = document.getElementById('logContentBox');
+  const q = (document.getElementById('logFilterInput').value || '').trim().toLowerCase();
+  const lines = (state.rawLogText || '').split('\n');
+  const filtered = q ? lines.filter(l => l.toLowerCase().includes(q)) : lines;
+  box.textContent = filtered.join('\n') || '(暂无匹配日志)';
+  box.scrollTop = box.scrollHeight;
+}
+
+function toggleLogAutoRefresh() {
+  const on = document.getElementById('logAutoRefresh').checked;
+  if (state.logTimer) {
+    clearInterval(state.logTimer);
+    state.logTimer = null;
+  }
+  if (on) {
+    state.logTimer = setInterval(() => {
+      if (state.view === 'logs') loadLogs();
+    }, 3000);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  refreshAll();
+});
+</script>
+</body>
+</html>

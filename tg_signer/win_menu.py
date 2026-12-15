@@ -208,6 +208,10 @@ def cmd_autostart(_args: List[str]) -> int:
         print()
 
 
+def cmd_gui(args: List[str]) -> int:
+    return _run_cli(["gui", *args])
+
+
 def cmd_main_menu(_args: List[str]) -> int:
     while True:
         print("============================================")
@@ -215,35 +219,38 @@ def cmd_main_menu(_args: List[str]) -> int:
         print("============================================")
         print(f"  当前目录: {Path.cwd()}")
         print("--------------------------------------------")
-        print("  1. 导入 / 检测代理配置")
-        print("  2. 扫码登录 & 查看群组 / 话题 ID")
-        print("  3. 后台托盘与开机自启管理（推荐）")
-        print("  4. 前台测试运行抽奖监控 (Ctrl+C 停止)")
-        print("  5. 查看最新运行日志（末尾 40 行）")
+        print("  1. 打开可视化管理界面 (Web GUI，推荐)")
+        print("  2. 导入 / 检测代理配置")
+        print("  3. 扫码登录 & 查看群组 / 话题 ID")
+        print("  4. 后台托盘与开机自启管理")
+        print("  5. 前台测试运行抽奖监控 (Ctrl+C 停止)")
+        print("  6. 查看最新运行日志（末尾 40 行）")
         print("  0. 退出")
         print("============================================")
         try:
-            choice = input("请输入数字选项 [0-5]: ").strip()
+            choice = input("请输入数字选项 [0-6]: ").strip()
         except EOFError:
             return 0
 
         print()
         if choice == "1":
-            cmd_import_proxy([])
+            cmd_gui([])
         elif choice == "2":
-            cmd_list_groups([])
+            cmd_import_proxy([])
         elif choice == "3":
-            cmd_autostart([])
+            cmd_list_groups([])
         elif choice == "4":
-            cmd_start_lottery([])
+            cmd_autostart([])
         elif choice == "5":
+            cmd_start_lottery([])
+        elif choice == "6":
             _print_log_tail(Path("logs/autostart.log"))
             print()
             _print_log_tail(Path("logs/tg-signer.log"))
         elif choice == "0":
             return 0
         else:
-            print("无效选项，请输入 0-5。")
+            print("无效选项，请输入 0-6。")
         print()
 
 
@@ -253,13 +260,14 @@ def main(argv: List[str] | None = None) -> int:
     if not args:
         if getattr(sys, "frozen", False):
             return cmd_main_menu([])
-        print("Usage: python -m tg_signer.win_menu <menu|import-proxy|list-groups|start-lottery|autostart>")
+        print("Usage: python -m tg_signer.win_menu <menu|gui|import-proxy|list-groups|start-lottery|autostart>")
         return 1
 
     cmd = args[0]
     rest = args[1:]
     handlers = {
         "menu": cmd_main_menu,
+        "gui": cmd_gui,
         "import-proxy": cmd_import_proxy,
         "list-groups": cmd_list_groups,
         "start-lottery": cmd_start_lottery,

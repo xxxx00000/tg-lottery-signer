@@ -15,9 +15,12 @@
 3. **实时推送 + 窗口内主动轮询双保险**：在监控窗口内除被动接收 MTProto 推送外，支持配置 `poll_interval_seconds` 对目标群/话题进行轻量轮询兜底（并自动关闭 Kurigram 无用的 `fetch_topics`/`fetch_replies` 阻塞 RPC），即便网络闪断导致推送丢失也能在数秒内捕获新抽奖消息并自动去重。
 4. **论坛话题精确过滤**：支持 `message_thread_id` / `message_thread_ids`，精准监听指定群组内的特定话题分区。
 5. **二维码免验证码登录 & 一键代理导入**：支持 `login --qr` 手机 Telegram 扫码登录；支持自动检测 Windows 系统代理或导入 Clash YAML、v2rayN/Sing-box JSON、`socks5://`/`http://`/`tg://socks` 链接并持久化至 `.signer/proxy.json`。
-6. **Windows 双单文件 EXE + 系统托盘 + 开机自启**：
-   - `TGLotteryTray.exe`：无黑框静默运行，右下角托盘图标三色指示状态（🟢 实时监听中 / 🔵 窗口外休眠 / 🟠 等待代理或重连），右键可查看日志、编辑配置、一键开关开机自启或退出。
-   - `TGLotterySetup.exe`：中文交互式配置工具（兼作完整 CLI），一站式完成代理导入、扫码登录、查群/话题 ID、后台与自启管理。
+6. **内置零依赖可视化 Web GUI (`tg-signer gui`)**：
+   - 支持可视化新增、编辑、校验、删除全部三类任务：**自动抽奖/自动化 (`automation`)**、**每日定时签到 (`signer`)**、**消息监控转发 (`monitor`)**，支持「可视化表单 ↔ 高级 JSON」双向同步与内置任务模板一键套用。
+   - 内置 Telegram 群组与论坛话题 ID 查询器（只读不抢锁）、代理导入与测速、后台进程启停、开机自启开关以及实时日志面板，仅绑定 `127.0.0.1` 本机访问。
+7. **Windows 双单文件 EXE + 系统托盘 + 开机自启**：
+   - `TGLotteryTray.exe`：无黑框静默运行，右下角托盘图标三色指示状态（🟢 实时监听中 / 🔵 窗口外休眠 / 🟠 等待代理或重连），**双击托盘图标或右键点击「打开可视化管理界面 (GUI)」**即可在浏览器打开控制台；亦可查看日志、编辑配置、一键开关开机自启或退出。
+   - `TGLotterySetup.exe`：中文交互式配置工具（兼作完整 CLI），内置启动 Web GUI、代理导入、扫码登录、查群/话题 ID、后台与自启管理。
 
 ---
 
@@ -30,16 +33,19 @@
 
 ### 使用步骤
 
-1. **配置代理（如需要）**  
-   双击 `TGLotterySetup.exe` → 选择 `1. 导入 / 检测代理配置`，直接回车自动检测 Windows 系统代理，或输入本地代理地址（如 `socks5://127.0.0.1:7890`）、拖入 Clash/v2rayN 配置文件。
-2. **扫码登录并查询群组 / 话题 ID**  
-   选择 `2. 扫码登录 & 查看群组 / 话题 ID`，推荐使用手机 Telegram 扫码登录（设置 → 设备 → 链接桌面设备）。登录后终端会列出最近群组与论坛话题 ID，记下目标群组的 `id` 和话题 `message_thread_id`。
-3. **创建抽奖规则配置**  
-   参考 [lottery_config.example.json](./lottery_config.example.json)，在同目录创建 `.signer\automations\lottery\config.json`，填入你的群组 ID、话题 ID 及监控时间窗口。
+1. **打开可视化管理界面或命令行菜单**
+   - 方式 A（推荐）：双击 `TGLotterySetup.exe` → 选择 `1. 打开可视化管理界面 (Web GUI，推荐)`（或在终端执行 `TGLotterySetup.exe gui`），浏览器会自动打开 `http://127.0.0.1:18765/`。
+   - 方式 B：如果已运行 `TGLotteryTray.exe`，直接**双击右下角托盘图标**或右键点击 **「打开可视化管理界面 (GUI)」** 即可打开。
+2. **配置代理（如需要）**  
+   在 Web GUI 的「代理与后台管理」页（或 `TGLotterySetup.exe` 选项 `2`），一键自动检测 Windows 系统代理，或输入本地代理地址（如 `socks5://127.0.0.1:7890`）、粘贴 Clash 配置片段并测速。
+3. **扫码登录并查询群组 / 话题 ID**  
+   在 `TGLotterySetup.exe` 选择 `3. 扫码登录 & 查看群组 / 话题 ID`，使用手机 Telegram 扫码登录（设置 → 设备 → 链接桌面设备）。登录后即可在 Web GUI「群组与话题查询」页随时一键拉取并复制群组 `chat_id` 与论坛话题 `message_thread_id`。
+4. **可视化新建或修改任务**  
+   在 Web GUI 总览面板点击模板一键创建 **自动抽奖 (`automation`) / 每日签到 (`signer`) / 消息监控 (`monitor`)** 任务，或在对应分类页通过表单 / JSON 编辑器保存（也可参考 [lottery_config.example.json](./lottery_config.example.json)）。
    - 若多群共享同一奖池，保留 `"dedup_regex": "活动\\s*#(\\d+)"` 可在某一群成功后跳过其余群；
    - 若希望所有目标群都点击一次，将 `dedup_regex` 设为 `null`。
-4. **开启后台托盘与开机自启**  
-   在 `TGLotterySetup.exe` 中选择 `3. 后台托盘与开机自启管理` → 选 `1` 开启开机自启并立即后台启动；或直接双击 `TGLotteryTray.exe` 启动托盘监控。
+5. **开启后台托盘与开机自启**  
+   在 Web GUI「代理与后台管理」页或 `TGLotterySetup.exe` 选项 `4` 中开启开机自启并启动后台托盘；或直接双击 `TGLotteryTray.exe` 运行。
 
 > 详细参数说明与排错指南也可参考 [README_LOTTERY.md](./README_LOTTERY.md)。
 
