@@ -1,22 +1,22 @@
-# TG Lottery Signer — Telegram 定时窗口自动抽奖工具
+# TG Lottery Signer — Telegram 定时窗口自动化与签到工具
 
 > **项目声明**
 > - **上游基础**：本项目基于开源项目 **[amchii/tg-signer](https://github.com/amchii/tg-signer)**（遵循 BSD-3-Clause 协议，详见 [LICENSE](./LICENSE)）进行二次开发与功能定制。
-> - **AI 生成说明**：本仓库在原项目基础上新增的全部定制功能、单元测试、Windows 系统托盘与开机自启模块、PyInstaller EXE 打包脚本以及本说明文档，**全部由 Google Gemini 生成**。
+> - **AI 生成说明**：本仓库在原项目基础上新增的全部定制功能、本地 Web GUI、单元测试、Windows 系统托盘与开机自启模块、PyInstaller EXE 打包脚本以及本说明文档，**全部由 Google Gemini 生成**。
 
 ---
 
 ## 核心特性
 
-在完整保留 `tg-signer` 原有签到、监控与自动化规则引擎能力的基础上，针对 Telegram 群组/论坛话题定时抽奖场景新增了以下能力：
+在完整保留 `tg-signer` 原有签到、监控与自动化规则引擎能力的基础上，针对 Telegram 群组、论坛话题与机器人交互自动化场景新增了以下通用能力：
 
-1. **按时间窗口自动上线与休眠**：支持配置 `active_windows`（如 `["19:55-20:10", "21:55-22:10"]` + `Asia/Shanghai`），仅在目标时段连线监听，非窗口时段自动断开 Telegram 连接休眠。
-2. **内联按钮自动抢点 (`click_inline_button`)**：支持带图消息（caption）中的回调按钮点击、瞬时超时自动重试、弹窗结果与回调链接解析、`include_edited: false` 防重复触发，以及单消息与跨群活动号去重（可选关闭以实现多群同时点击）。
-3. **实时推送 + 窗口内主动轮询双保险**：在监控窗口内除被动接收 MTProto 推送外，支持配置 `poll_interval_seconds` 对目标群/话题进行轻量轮询兜底（并自动关闭 Kurigram 无用的 `fetch_topics`/`fetch_replies` 阻塞 RPC），即便网络闪断导致推送丢失也能在数秒内捕获新抽奖消息并自动去重。
+1. **按时间窗口自动上线与休眠**：支持配置 `active_windows`（如 `["09:00-09:15", "20:00-20:15"]` + 自定义时区 `Asia/Shanghai`），仅在目标时段连线监听，非窗口时段自动断开 Telegram 连接休眠。
+2. **内联回调按钮自动点击 (`click_inline_button`)**：支持纯文本及带图消息（caption）中的回调按钮匹配与点击、瞬时超时自动重试、弹窗结果与回调链接解析、`include_edited: false` 防重复触发，以及单消息与跨群正则去重（支持按需开启或关闭）。
+3. **实时推送 + 窗口内主动轮询双保险**：在监控窗口内除被动接收 MTProto 推送外，支持配置 `poll_interval_seconds` 对目标群组/话题进行轻量轮询兜底（并自动关闭 Kurigram 无用的 `fetch_topics`/`fetch_replies` 阻塞 RPC），即便网络抖动导致推送丢失也能在数秒内捕获新消息并自动去重。
 4. **论坛话题精确过滤**：支持 `message_thread_id` / `message_thread_ids`，精准监听指定群组内的特定话题分区。
 5. **二维码免验证码登录 & 一键代理导入**：支持 `login --qr` 手机 Telegram 扫码登录；支持自动检测 Windows 系统代理或导入 Clash YAML、v2rayN/Sing-box JSON、`socks5://`/`http://`/`tg://socks` 链接并持久化至 `.signer/proxy.json`。
 6. **内置零依赖可视化 Web GUI (`tg-signer gui`)**：
-   - 支持可视化新增、编辑、校验、删除全部三类任务：**自动抽奖/自动化 (`automation`)**、**每日定时签到 (`signer`)**、**消息监控转发 (`monitor`)**，支持「可视化表单 ↔ 高级 JSON」双向同步与内置任务模板一键套用。
+   - 支持可视化新增、编辑、校验、删除全部三类任务：**自动化任务 (`automation`)**、**每日定时签到 (`signer`)**、**消息监控转发 (`monitor`)**，支持「可视化表单 ↔ 高级 JSON」双向同步与通用模板一键套用。
    - 内置 Telegram 群组与论坛话题 ID 查询器（只读不抢锁）、代理导入与测速、后台进程启停、开机自启开关以及实时日志面板，仅绑定 `127.0.0.1` 本机访问。
 7. **Windows 双单文件 EXE + 系统托盘 + 开机自启**：
    - `TGLotteryTray.exe`：无黑框静默运行，右下角托盘图标三色指示状态（🟢 实时监听中 / 🔵 窗口外休眠 / 🟠 等待代理或重连），**双击托盘图标或右键点击「打开可视化管理界面 (GUI)」**即可在浏览器打开控制台；亦可查看日志、编辑配置、一键开关开机自启或退出。
@@ -41,13 +41,13 @@
 3. **扫码登录并查询群组 / 话题 ID**  
    在 `TGLotterySetup.exe` 选择 `3. 扫码登录 & 查看群组 / 话题 ID`，使用手机 Telegram 扫码登录（设置 → 设备 → 链接桌面设备）。登录后即可在 Web GUI「群组与话题查询」页随时一键拉取并复制群组 `chat_id` 与论坛话题 `message_thread_id`。
 4. **可视化新建或修改任务**  
-   在 Web GUI 总览面板点击模板一键创建 **自动抽奖 (`automation`) / 每日签到 (`signer`) / 消息监控 (`monitor`)** 任务，或在对应分类页通过表单 / JSON 编辑器保存（也可参考 [lottery_config.example.json](./lottery_config.example.json)）。
-   - 若多群共享同一奖池，保留 `"dedup_regex": "活动\\s*#(\\d+)"` 可在某一群成功后跳过其余群；
-   - 若希望所有目标群都点击一次，将 `dedup_regex` 设为 `null`。
+   在 Web GUI 总览面板点击模板一键创建 **自动化 (`automation`) / 每日签到 (`signer`) / 消息监控 (`monitor`)** 任务，或在对应分类页通过表单 / JSON 编辑器保存（也可参考 [lottery_config.example.json](./lottery_config.example.json)）。
+   - 如需多群同一活动只触发一次，可填写 `dedup_regex`（如 `"#(\\d+)"`）；
+   - 如需所有目标群都各自点击一次，将 `dedup_regex` 设为 `null`。
 5. **开启后台托盘与开机自启**  
    在 Web GUI「代理与后台管理」页或 `TGLotterySetup.exe` 选项 `4` 中开启开机自启并启动后台托盘；或直接双击 `TGLotteryTray.exe` 运行。
 
-> 详细参数说明与排错指南也可参考 [README_LOTTERY.md](./README_LOTTERY.md)。
+> 详细命令行用法与配置说明也可参考 [README_LOTTERY.md](./README_LOTTERY.md)。
 
 ---
 
@@ -64,10 +64,13 @@ python -m venv .venv
 pip install -e ".[yaml]"
 pip install tzdata qrcode pillow pystray pytest pytest-asyncio
 
-# 3. 运行单元测试
+# 3. 启动可视化管理界面
+tg-signer gui
+
+# 4. 运行单元测试
 pytest -q
 
-# 4. 自行打包双单文件 EXE（需先 pip install pyinstaller）
+# 5. 自行打包双单文件 EXE（需先 pip install pyinstaller）
 python -X utf8 packaging\build_exe.py
 ```
 

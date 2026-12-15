@@ -24,9 +24,9 @@ def test_create_tray_icon_image_states():
 
 
 def test_format_tray_tooltip_truncates_safely():
-    short = format_tray_tooltip("monitoring", "19:55-20:10")
+    short = format_tray_tooltip("monitoring", "09:00-09:15")
     assert "实时监听中" in short
-    assert "19:55-20:10" in short
+    assert "09:00-09:15" in short
 
     long_detail = "A" * 200
     clipped = format_tray_tooltip("sleeping", long_detail)
@@ -43,10 +43,10 @@ def test_tray_controller_update_status_without_icon(tmp_path):
         on_exit=lambda: exited.__setitem__("flag", True),
     )
 
-    ctrl.update_status("monitoring", "19:55-20:10")
+    ctrl.update_status("monitoring", "09:00-09:15")
     assert ctrl.state == "monitoring"
     assert "实时监听中" in ctrl.status_summary()
-    assert "19:55-20:10" in ctrl.tooltip
+    assert "09:00-09:15" in ctrl.tooltip
 
     ctrl.request_exit()
     assert exited["flag"] is True

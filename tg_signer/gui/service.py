@@ -90,23 +90,23 @@ def _format_validation_error(exc: ValidationError) -> str:
 
 def get_task_templates() -> Dict[str, Dict[str, Any]]:
     return {
-        "lottery_automation": {
+        "timed_button_automation": {
             "kind": "automation",
-            "title": "定时窗口双群自动抽奖",
-            "description": "每晚 20:00 / 22:00 前后自动上线监听、主动轮询兜底、自动点击参与抽奖按钮并私信收藏夹通知。",
-            "suggested_name": "lottery",
+            "title": "定时窗口自动点击按钮",
+            "description": "按自定义时间窗口自动上线监听与主动轮询兜底，命中关键词后自动点击内联回调按钮并发送结果通知。",
+            "suggested_name": "button_task",
             "config": {
-                "active_windows": ["19:55-20:10", "21:55-22:10"],
+                "active_windows": ["09:00-09:15"],
                 "timezone": "Asia/Shanghai",
                 "poll_interval_seconds": 3.0,
                 "poll_max_age_seconds": 120,
                 "rules": [
                     {
-                        "id": "auto_join_lottery",
+                        "id": "auto_click_button",
                         "enabled": True,
                         "triggers": [
                             {
-                                "id": "group_1",
+                                "id": "target_group",
                                 "type": "message",
                                 "params": {
                                     "chat_id": -1001111111111,
@@ -115,7 +115,7 @@ def get_task_templates() -> Dict[str, Dict[str, Any]]:
                                     "reply_to_me": False,
                                     "reply_to_message_id": None,
                                     "include_edited": False,
-                                    "time_windows": ["19:55-20:10", "21:55-22:10"],
+                                    "time_windows": ["09:00-09:15"],
                                     "timezone": "Asia/Shanghai",
                                     "ignore_case": True,
                                 },
@@ -123,14 +123,14 @@ def get_task_templates() -> Dict[str, Dict[str, Any]]:
                         ],
                         "filters": {
                             "text_rule": "regex",
-                            "text_value": "参与抽奖|活动\\s*#|开奖|礼包",
+                            "text_value": "参与|签到|领取",
                             "ignore_case": True,
                         },
                         "handlers": [
                             {
                                 "handler": "click_inline_button",
                                 "params": {
-                                    "button_text": "参与抽奖",
+                                    "button_text": "参与",
                                     "match_mode": "contains",
                                     "ignore_case": True,
                                     "delay_ms": 0,
@@ -146,15 +146,15 @@ def get_task_templates() -> Dict[str, Dict[str, Any]]:
                             {
                                 "handler": "extract_regex",
                                 "params": {
-                                    "pattern": "活动\\s*#(\\d+)",
-                                    "var": "activity_id",
+                                    "pattern": "#(\\d+)",
+                                    "var": "item_id",
                                 },
                             },
                             {
                                 "handler": "send_text",
                                 "params": {
                                     "chat_id": "me",
-                                    "text": "[自动抽奖] 状态: {click_status}\n群组: {chat_id}\n活动: #{activity_id}\n按钮: {clicked_button}\n返回: {click_result}",
+                                    "text": "[自动化] 状态: {click_status}\n群组: {chat_id}\n编号: #{item_id}\n按钮: {clicked_button}\n返回: {click_result}",
                                 },
                             },
                         ],
@@ -166,7 +166,7 @@ def get_task_templates() -> Dict[str, Dict[str, Any]]:
         "keyword_forward_automation": {
             "kind": "automation",
             "title": "关键词捕获并转发收藏夹",
-            "description": "监听指定群组或机器人的关键词消息（如中奖通知、兑换码），自动转发到 Saved Messages。",
+            "description": "监听指定群组或机器人的关键词消息，命中后自动转发到 Saved Messages。",
             "suggested_name": "keyword_watch",
             "config": {
                 "active_windows": None,
@@ -194,7 +194,7 @@ def get_task_templates() -> Dict[str, Dict[str, Any]]:
                         ],
                         "filters": {
                             "text_rule": "regex",
-                            "text_value": "兑换码|中奖|恭喜",
+                            "text_value": "通知|提醒|重要",
                             "ignore_case": True,
                         },
                         "handlers": [

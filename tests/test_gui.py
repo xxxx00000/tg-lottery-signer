@@ -29,9 +29,9 @@ def test_gui_service_crud_all_three_kinds(tmp_path):
 
     # 1. automation
     auto_saved = svc.save_task(
-        "automation", "my_lottery", templates["lottery_automation"]["config"]
+        "automation", "my_task", templates["timed_button_automation"]["config"]
     )
-    assert auto_saved["name"] == "my_lottery"
+    assert auto_saved["name"] == "my_task"
     assert auto_saved["config"]["poll_interval_seconds"] == 3.0
 
     # 2. signer
@@ -50,12 +50,12 @@ def test_gui_service_crud_all_three_kinds(tmp_path):
     all_tasks = svc.list_tasks()
     assert len(all_tasks) == 3
     assert {(t["kind"], t["name"]) for t in all_tasks} == {
-        ("automation", "my_lottery"),
+        ("automation", "my_task"),
         ("signer", "morning_sign"),
         ("monitor", "alert_watch"),
     }
 
-    loaded = svc.get_task("automation", "my_lottery")
+    loaded = svc.get_task("automation", "my_task")
     assert loaded["config"]["timezone"] == "Asia/Shanghai"
 
     # 非法时间窗口应触发校验失败
@@ -101,7 +101,7 @@ def test_gui_http_server_endpoints_and_origin_protection(tmp_path):
         # 模板与总览
         code, tpl_res = _http_json(url + "api/templates")
         assert code == 200 and tpl_res["ok"] is True
-        assert "lottery_automation" in tpl_res["data"]
+        assert "timed_button_automation" in tpl_res["data"]
 
         code, ov_res = _http_json(url + "api/overview")
         assert code == 200 and ov_res["ok"] is True
@@ -112,7 +112,7 @@ def test_gui_http_server_endpoints_and_origin_protection(tmp_path):
         }
 
         # 创建任务 & 校验 & 读取 & 删除
-        auto_cfg = tpl_res["data"]["lottery_automation"]["config"]
+        auto_cfg = tpl_res["data"]["timed_button_automation"]["config"]
         code, val_res = _http_json(
             url + "api/tasks/automation/check/validate",
             method="POST",

@@ -133,7 +133,7 @@ def cmd_list_groups(_args: List[str]) -> int:
 
 def cmd_start_lottery(_args: List[str]) -> int:
     print("============================================")
-    print("  启动 Telegram 双群每日抽奖监控 (lottery)")
+    print("  启动 Telegram 自动化任务监控")
     print("============================================")
     _run_cli(["import-proxy", "--show"])
     print()
@@ -162,7 +162,7 @@ def _print_log_tail(path: Path, lines: int = 40) -> None:
 def cmd_autostart(_args: List[str]) -> int:
     while True:
         print("============================================")
-        print("  Telegram 自动抽奖 - 开机自启与后台管理")
+        print("  TG Automation Signer - 开机自启与后台管理")
         print("============================================")
         _run_cli(["autostart", "status", "--task", "lottery"])
         print("============================================")
@@ -215,7 +215,7 @@ def cmd_gui(args: List[str]) -> int:
 def cmd_main_menu(_args: List[str]) -> int:
     while True:
         print("============================================")
-        print("  Telegram 自动抽奖助手 - 配置与管理工具")
+        print("  TG Automation Signer - 配置与管理工具")
         print("============================================")
         print(f"  当前目录: {Path.cwd()}")
         print("--------------------------------------------")
@@ -223,7 +223,7 @@ def cmd_main_menu(_args: List[str]) -> int:
         print("  2. 导入 / 检测代理配置")
         print("  3. 扫码登录 & 查看群组 / 话题 ID")
         print("  4. 后台托盘与开机自启管理")
-        print("  5. 前台测试运行抽奖监控 (Ctrl+C 停止)")
+        print("  5. 前台测试运行自动化任务 (Ctrl+C 停止)")
         print("  6. 查看最新运行日志（末尾 40 行）")
         print("  0. 退出")
         print("============================================")

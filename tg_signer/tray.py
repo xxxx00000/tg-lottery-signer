@@ -66,7 +66,7 @@ def create_tray_icon_image(state: str = "sleeping", size: int = 64) -> Image.Ima
 
 def format_tray_tooltip(state: str, detail: str = "", max_len: int = 120) -> str:
     label = _STATE_LABELS.get(state, "运行中")
-    base = f"TG自动抽奖 - {label}"
+    base = f"TG自动化助手 - {label}"
     if detail:
         text = f"{base}\n{detail}"
     else:

@@ -67,12 +67,12 @@ def make_lottery_message(
     *,
     chat_id=-1001111111111,
     message_id=101,
-    caption="电量小礼包\n活动 #74 · 参与中",
-    button_text="🎁 参与抽奖",
+    caption="示例活动\n活动 #74 · 进行中",
+    button_text="点击参与",
     callback_data="join_74",
     message_thread_id=88,
 ):
-    chat = Chat(type=ChatType.FORUM, id=chat_id, title="示例抽奖群")
+    chat = Chat(type=ChatType.FORUM, id=chat_id, title="示例群组")
     markup = InlineKeyboardMarkup(
         [[InlineKeyboardButton(text=button_text, callback_data=callback_data)]]
     )
@@ -108,7 +108,7 @@ async def test_click_inline_button_photo_caption_success(tmp_path):
     res = await click_inline_button(
         make_event(msg),
         ctx,
-        {"button_text": "参与抽奖", "dedup_regex": r"活动\s*#(\d+)"},
+        {"button_text": "参与", "dedup_regex": r"活动\s*#(\d+)"},
     )
 
     assert res == "continue"
@@ -118,7 +118,7 @@ async def test_click_inline_button_photo_caption_success(tmp_path):
     assert client.calls[0]["callback_data"] == "join_74"
     assert ctx.vars["click_status"] == "success"
     assert "成功参与本期抽奖" in ctx.vars["click_result"]
-    assert ctx.vars["clicked_button"] == "🎁 参与抽奖"
+    assert ctx.vars["clicked_button"] == "点击参与"
     assert ctx.vars["activity_id"] == "74"
 
 
@@ -127,7 +127,7 @@ async def test_click_inline_button_failed_popup(tmp_path):
     client = FakeCallbackClient(["本期报名已结束或尚未发布。"])
     ctx = make_ctx(tmp_path, client)
     msg = make_lottery_message()
-    res = await click_inline_button(make_event(msg), ctx, {"button_text": "参与抽奖"})
+    res = await click_inline_button(make_event(msg), ctx, {"button_text": "参与"})
 
     assert res == "continue"
     assert ctx.vars["click_status"] == "failed"
@@ -146,7 +146,7 @@ async def test_click_inline_button_dedup_message_and_cross_group_activity(tmp_pa
     )
     ctx = make_ctx(tmp_path, client)
     params = {
-        "button_text": "参与抽奖",
+        "button_text": "参与",
         "dedup_message": True,
         "dedup_regex": r"活动\s*#(\d+)",
         "dedup_on_success_only": True,
@@ -179,7 +179,7 @@ async def test_click_inline_button_retry_and_bad_request(tmp_path):
     res = await click_inline_button(
         make_event(msg),
         ctx,
-        {"button_text": "参与抽奖", "max_retries": 2, "retry_interval_seconds": 0.01},
+        {"button_text": "参与", "max_retries": 2, "retry_interval_seconds": 0.01},
     )
     assert res == "continue"
     assert len(client.calls) == 2
@@ -190,7 +190,7 @@ async def test_click_inline_button_retry_and_bad_request(tmp_path):
     res2 = await click_inline_button(
         make_event(msg),
         bad_ctx,
-        {"button_text": "参与抽奖", "max_retries": 2, "retry_interval_seconds": 0.01},
+        {"button_text": "参与", "max_retries": 2, "retry_interval_seconds": 0.01},
     )
     assert res2 == "continue"
     assert len(bad_client.calls) == 1
@@ -250,26 +250,26 @@ def test_message_thread_id_filtering(tmp_path):
 
 def test_time_windows_and_transition_calculations():
     tz_bj = timezone(timedelta(hours=8))
-    windows = ["19:55-20:10", "21:55-22:10"]
+    windows = ["09:00-09:15", "18:00-18:15"]
 
-    t_before = datetime(2026, 11, 29, 19, 54, 50, tzinfo=tz_bj)
+    t_before = datetime(2026, 11, 29, 8, 59, 50, tzinfo=tz_bj)
     assert not is_within_time_windows(t_before, windows, "Asia/Shanghai")
     assert seconds_until_window_change(t_before, windows, "Asia/Shanghai") == (
         False,
         10.0,
     )
 
-    t_start = datetime(2026, 11, 29, 19, 55, 0, tzinfo=tz_bj)
+    t_start = datetime(2026, 11, 29, 9, 0, 0, tzinfo=tz_bj)
     assert is_within_time_windows(t_start, windows, "Asia/Shanghai")
     assert seconds_until_window_change(t_start, windows, "Asia/Shanghai") == (
         True,
         900.0,
     )
 
-    t_end = datetime(2026, 11, 29, 20, 10, 0, tzinfo=tz_bj)
+    t_end = datetime(2026, 11, 29, 9, 15, 0, tzinfo=tz_bj)
     assert not is_within_time_windows(t_end, windows, "Asia/Shanghai")
 
-    t_second = datetime(2026, 11, 29, 21, 58, 0, tzinfo=tz_bj)
+    t_second = datetime(2026, 11, 29, 18, 5, 0, tzinfo=tz_bj)
     assert is_within_time_windows(t_second, windows, "Asia/Shanghai")
 
     # 跨零点时间窗
@@ -349,21 +349,17 @@ async def test_example_lottery_config_matches_bot_message(tmp_path, monkeypatch)
     monkeypatch.setattr(
         engine,
         "get_now",
-        lambda: datetime(2026, 11, 29, 20, 0, 0, tzinfo=timezone(timedelta(hours=8))),
+        lambda: datetime(2026, 11, 29, 9, 5, 0, tzinfo=timezone(timedelta(hours=8))),
     )
 
     msg1 = make_lottery_message(
         chat_id=-1001111111111,
         message_id=2001,
         message_thread_id=1001,
-        caption=(
-            "电量大礼包\n\n抽105个电量大礼包\n\n1. 电量大礼包 × 105\n\n"
-            "满 600 人开奖，最晚发布后 60 分钟\n"
-            "参与人数：0 / 600  跨群统一计数\n活动 #135 · 参与中"
-        ),
+        caption="示例活动通知\n编号 #135 · 点击下方按钮参与",
     )
     msg1.from_user = User(
-        id=999000111, username="example_lottery_bot", first_name="抽奖机器人"
+        id=999000111, username="example_bot", first_name="示例机器人"
     )
 
     msg2 = make_lottery_message(
@@ -377,11 +373,11 @@ async def test_example_lottery_config_matches_bot_message(tmp_path, monkeypatch)
     await worker.on_message(None, msg1)
     await worker.on_message(None, msg2)
 
-    # 示例配置默认开启跨群活动号去重，第一群成功后第二群同活动 #135 自动跳过
+    # 示例配置默认开启跨群编号去重，第一群成功后第二群同编号 #135 自动跳过
     assert len(client.calls) == 1
     assert client.calls[0]["chat_id"] == -1001111111111
     assert len(sent) == 1
-    assert "活动: #135" in sent[0][1]
+    assert "编号: #135" in sent[0][1]
     assert "状态: success" in sent[0][1]
 
 
@@ -390,7 +386,7 @@ async def test_click_inline_button_captures_callback_url(tmp_path):
     class UrlClient:
         async def request_callback_answer(self, **_kwargs):
             return SimpleNamespace(
-                message="", url="https://t.me/example_lottery_bot?start=join_136", alert=False
+                message="", url="https://t.me/example_bot?start=join_136", alert=False
             )
 
     ctx = make_ctx(tmp_path, UrlClient())
@@ -398,11 +394,11 @@ async def test_click_inline_button_captures_callback_url(tmp_path):
     res = await click_inline_button(
         make_event(msg),
         ctx,
-        {"button_text": "参与抽奖", "dedup_regex": r"活动\s*#(\d+)"},
+        {"button_text": "参与", "dedup_regex": r"活动\s*#(\d+)"},
     )
     assert res == "continue"
-    assert ctx.vars["click_url"] == "https://t.me/example_lottery_bot?start=join_136"
-    assert "https://t.me/example_lottery_bot?start=join_136" in ctx.vars["click_result"]
+    assert ctx.vars["click_url"] == "https://t.me/example_bot?start=join_136"
+    assert "https://t.me/example_bot?start=join_136" in ctx.vars["click_result"]
 
 
 @pytest.mark.asyncio
@@ -424,7 +420,7 @@ async def test_click_inline_button_concurrent_cross_group_dedup(tmp_path):
     client_a = SlowClient(["✅ 成功参与本期抽奖！", "✅ 不应触发"])
     ctx_a1 = make_ctx(wd_a, client_a)
     ctx_a2 = make_ctx(wd_a, client_a)
-    params = {"button_text": "参与抽奖", "dedup_regex": r"活动\s*#(\d+)"}
+    params = {"button_text": "参与", "dedup_regex": r"活动\s*#(\d+)"}
 
     m1 = make_lottery_message(chat_id=-1001, message_id=1, caption="活动 #136")
     m2 = make_lottery_message(chat_id=-1002, message_id=2, caption="活动 #136")
@@ -519,15 +515,15 @@ async def test_poll_fallback_catches_missed_message_and_dedups(tmp_path, monkeyp
         chat_id=-1001111111111,
         message_id=2001,
         message_thread_id=1001,
-        caption="电量大礼包 活动 #143",
+        caption="示例通知 活动 #143",
     )
-    old_msg.date = datetime(2026, 12, 3, 20, 0, 1, tzinfo=tz_bj)
+    old_msg.date = datetime(2026, 12, 3, 9, 0, 1, tzinfo=tz_bj)
 
     new_msg = make_lottery_message(
         chat_id=-1001111111111,
         message_id=2002,
         message_thread_id=1001,
-        caption="电量小礼包 活动 #144",
+        caption="示例通知 活动 #144",
     )
     new_msg.date = datetime(2026, 12, 3, 22, 0, 0, tzinfo=tz_bj)
 
@@ -535,7 +531,7 @@ async def test_poll_fallback_catches_missed_message_and_dedups(tmp_path, monkeyp
         chat_id=-1001111111111,
         message_id=2003,
         message_thread_id=1001,
-        caption="电量小礼包 活动 #145",
+        caption="示例通知 活动 #145",
     )
     already_pushed_msg.date = datetime(2026, 12, 3, 22, 0, 2, tzinfo=tz_bj)
 
@@ -568,7 +564,7 @@ async def test_poll_fallback_catches_missed_message_and_dedups(tmp_path, monkeyp
                 handlers=[
                     HandlerConfig(
                         handler="click_inline_button",
-                        params={"button_text": "参与抽奖"},
+                        params={"button_text": "参与"},
                     )
                 ],
             )

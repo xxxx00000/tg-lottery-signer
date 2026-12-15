@@ -566,11 +566,11 @@ def validate_time_windows(
     normalized: List[str] = []
     for item in windows:
         if not isinstance(item, str):
-            raise ValueError(f"时间窗口必须是字符串，如 '19:55-20:10'，收到: {item!r}")
+            raise ValueError(f"时间窗口必须是字符串，如 '09:00-09:15'，收到: {item!r}")
         match = _TIME_WINDOW_RE.match(item)
         if not match:
             raise ValueError(
-                f"时间窗口格式无效: {item!r}，请使用 'HH:MM-HH:MM'，如 '19:55-20:10'"
+                f"时间窗口格式无效: {item!r}，请使用 'HH:MM-HH:MM'，如 '09:00-09:15'"
             )
         sh, sm, eh, em = (int(g) for g in match.groups())
         if not (0 <= sh <= 23 and 0 <= sm <= 59 and 0 <= eh <= 23 and 0 <= em <= 59):

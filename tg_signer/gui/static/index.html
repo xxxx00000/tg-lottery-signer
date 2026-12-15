@@ -450,7 +450,7 @@
 
       <div class="nav-section">任务配置</div>
       <button class="nav-btn" data-view="automation" onclick="switchView('automation')">
-        <span>自动抽奖 / 自动化</span>
+        <span>自动化任务</span>
         <span class="nav-pill" id="navCountAutomation">0</span>
       </button>
       <button class="nav-btn" data-view="signer" onclick="switchView('signer')">
@@ -558,7 +558,7 @@
               <div class="row" style="flex:1;">
                 <div class="field" style="margin-bottom:0; max-width: 280px;">
                   <label for="taskNameInput">任务名称（目录名）</label>
-                  <input type="text" id="taskNameInput" placeholder="例如 lottery / daily_sign" />
+                  <input type="text" id="taskNameInput" placeholder="例如 button_task / daily_sign" />
                 </div>
               </div>
               <div class="mode-tabs">
@@ -700,8 +700,8 @@
 <script>
 const KIND_META = {
   automation: {
-    title: '自动抽奖 / 自动化任务 (automation)',
-    desc: '支持时间窗口监控、主动轮询兜底、论坛话题过滤、内联按钮抢点与通知流。',
+    title: '自动化任务 (automation)',
+    desc: '支持自定义时间窗口监控、主动轮询兜底、论坛话题过滤、内联按钮点击与消息通知流。',
     listHeader: '自动化任务',
   },
   signer: {
@@ -1036,7 +1036,7 @@ async function loadTaskIntoEditor(kind, name) {
 function defaultBlankConfig(kind) {
   if (kind === 'automation') {
     return {
-      active_windows: ['19:55-20:10', '21:55-22:10'],
+      active_windows: ['09:00-09:15'],
       timezone: 'Asia/Shanghai',
       poll_interval_seconds: 3.0,
       poll_max_age_seconds: 120,
@@ -1059,12 +1059,12 @@ function defaultBlankConfig(kind) {
               },
             },
           ],
-          filters: { text_rule: 'regex', text_value: '参与抽奖|活动\\s*#', ignore_case: true },
+          filters: { text_rule: 'regex', text_value: '参与|签到|领取', ignore_case: true },
           handlers: [
             {
               handler: 'click_inline_button',
               params: {
-                button_text: '参与抽奖',
+                button_text: '参与',
                 match_mode: 'contains',
                 ignore_case: true,
                 timeout: 20.0,
@@ -1080,7 +1080,7 @@ function defaultBlankConfig(kind) {
               handler: 'send_text',
               params: {
                 chat_id: 'me',
-                text: '[自动抽奖] 状态: {click_status}\n群组: {chat_id}\n返回: {click_result}',
+                text: '[自动化] 状态: {click_status}\n群组: {chat_id}\n返回: {click_result}',
               },
             },
           ],
@@ -1189,7 +1189,7 @@ function renderAutomationForm(mount) {
       <div class="row">
         <div class="field">
           <label>监控时间窗口 (active_windows)</label>
-          <input type="text" value="${esc(windowsText)}" placeholder="留空=全天候，多个用逗号分隔如 19:55-20:10, 21:55-22:10"
+          <input type="text" value="${esc(windowsText)}" placeholder="留空=全天候，多个用逗号分隔如 09:00-09:15, 20:00-20:15"
                  onchange="updateAutoGlobal('active_windows', this.value)" />
         </div>
         <div class="field" style="max-width:190px;">
@@ -1284,7 +1284,7 @@ function renderAutomationForm(mount) {
           </div>
           <div class="field">
             <label>匹配关键词 / 正则 (text_value)</label>
-            <input type="text" value="${esc(flt.text_value || '')}" placeholder="例如 参与抽奖|活动\\s*#|礼包"
+            <input type="text" value="${esc(flt.text_value || '')}" placeholder="例如 参与|签到|领取"
                    onchange="updateAutoFilter(${rIdx}, 'text_value', this.value)" />
           </div>
         </div>
@@ -1292,7 +1292,7 @@ function renderAutomationForm(mount) {
         <div class="row-between" style="margin: 6px 0;">
           <span style="font-size:12.5px; font-weight:600; color:#334155;">执行动作链 (handlers)</span>
           <div class="row" style="gap:6px;">
-            <button class="btn btn-sm" onclick="addAutoHandler(${rIdx}, 'click_inline_button')">+ 点抽奖按钮</button>
+            <button class="btn btn-sm" onclick="addAutoHandler(${rIdx}, 'click_inline_button')">+ 点击内联按钮</button>
             <button class="btn btn-sm" onclick="addAutoHandler(${rIdx}, 'extract_regex')">+ 正则提取</button>
             <button class="btn btn-sm" onclick="addAutoHandler(${rIdx}, 'send_text')">+ 发消息通知</button>
             <button class="btn btn-sm" onclick="addAutoHandler(${rIdx}, 'forward')">+ 转发消息</button>
@@ -1314,7 +1314,7 @@ function renderAutoHandlerItem(rIdx, hIdx, h) {
       <div class="row">
         <div class="field" style="margin-bottom:4px;">
           <label>按钮关键字 (button_text)</label>
-          <input type="text" value="${esc(p.button_text ?? '参与抽奖')}"
+          <input type="text" value="${esc(p.button_text ?? '参与')}"
                  onchange="state.config.rules[${rIdx}].handlers[${hIdx}].params.button_text = this.value; syncJsonTextarea();" />
         </div>
         <div class="field" style="margin-bottom:4px; max-width:120px;">
@@ -1463,9 +1463,9 @@ function updateAutoFilter(rIdx, key, val) {
 }
 function addAutoHandler(rIdx, type) {
   const defaults = {
-    click_inline_button: { button_text: '参与抽奖', match_mode: 'contains', ignore_case: true, timeout: 20.0, max_retries: 2, retry_interval_seconds: 0.3, dedup_message: true, dedup_regex: null, dedup_on_success_only: true, stop_on_skip: true },
-    extract_regex: { pattern: '活动\\s*#(\\d+)', var: 'activity_id' },
-    send_text: { chat_id: 'me', text: '[自动通知] 群组: {chat_id}\n内容: {text}' },
+    click_inline_button: { button_text: '参与', match_mode: 'contains', ignore_case: true, timeout: 20.0, max_retries: 2, retry_interval_seconds: 0.3, dedup_message: true, dedup_regex: null, dedup_on_success_only: true, stop_on_skip: true },
+    extract_regex: { pattern: '#(\\d+)', var: 'item_id' },
+    send_text: { chat_id: 'me', text: '[自动化] 群组: {chat_id}\n内容: {text}' },
     forward: { chat_id: 'me' },
   };
   state.config.rules[rIdx].handlers.push({ handler: type, params: defaults[type] || {} });
@@ -1705,8 +1705,8 @@ async function validateCurrentTask() {
 async function saveCurrentTask() {
   const name = document.getElementById('taskNameInput').value.trim();
   if (!name) {
-    setEditorBanner('❌ 请先填写任务名称（例如 lottery / daily_sign）', 'err');
-    toast('请先填写任务名称（例如 lottery / daily_sign）', 'err');
+    setEditorBanner('❌ 请先填写任务名称（例如 button_task / daily_sign）', 'err');
+    toast('请先填写任务名称（例如 button_task / daily_sign）', 'err');
     document.getElementById('taskNameInput').focus();
     return;
   }

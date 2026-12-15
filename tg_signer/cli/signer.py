@@ -985,7 +985,7 @@ def webgui(
 
 @tg_signer.command(
     name="gui",
-    help="启动内置可视化管理界面（零额外依赖，支持新建/管理自动化抽奖、签到与监控任务）",
+    help="启动内置可视化管理界面（零额外依赖，支持新建/管理自动化、签到与监控任务）",
 )
 @click.option("--host", "-H", default="127.0.0.1", show_default=True, help="监听地址")
 @click.option("--port", "-P", default=18765, show_default=True, type=int, help="监听端口")
