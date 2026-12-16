@@ -16,6 +16,7 @@
 4. **论坛话题精确过滤**：支持 `message_thread_id` / `message_thread_ids`，精准监听指定群组内的特定话题分区。
 5. **二维码免验证码登录 & 一键代理导入**：支持 `login --qr` 手机 Telegram 扫码登录；支持自动检测 Windows 系统代理或导入 Clash YAML、v2rayN/Sing-box JSON、`socks5://`/`http://`/`tg://socks` 链接并持久化至 `.signer/proxy.json`。
 6. **内置零依赖可视化 Web GUI (`tg-signer gui`)**：
+   - 采用 Neutral Studio 桌面工作台布局（侧边导航栏 + 紧凑顶栏 + 独立滚动内容区），默认支持 **浅色 / 深色 / 跟随系统** 三态主题无缝切换（`localStorage` 持久化防闪烁）与纯矢量单色 SVG 图标体系。
    - 支持可视化新增、编辑、校验、删除全部三类任务：**自动化任务 (`automation`)**、**每日定时签到 (`signer`)**、**消息监控转发 (`monitor`)**，支持「可视化表单 ↔ 高级 JSON」双向同步与通用模板一键套用。
    - 内置 Telegram 群组与论坛话题 ID 查询器（只读不抢锁）、代理导入与测速、后台进程启停、开机自启开关以及实时日志面板，仅绑定 `127.0.0.1` 本机访问。
 7. **Windows 双单文件 EXE + 系统托盘 + 开机自启**：

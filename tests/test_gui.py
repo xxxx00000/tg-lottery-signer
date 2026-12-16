@@ -92,11 +92,19 @@ def test_gui_http_server_endpoints_and_origin_protection(tmp_path):
     server = LocalGuiServer(svc, host="127.0.0.1", port=0)
     url = server.start()
     try:
-        # 静态首页可访问
+        # 静态首页可访问，包含浅/深双主题切换且无 UI 装饰 Emoji
         with urllib.request.urlopen(url, timeout=5) as resp:
             assert resp.status == 200
             html = resp.read().decode("utf-8")
-            assert "TG Lottery Signer" in html
+            assert "TG Signer" in html
+            assert 'localStorage.getItem("app-theme")' in html
+            assert '[data-theme="light"]' in html
+            assert '[data-theme="dark"]' in html
+            assert "applyTheme('light')" in html
+            assert "applyTheme('dark')" in html
+            assert "applyTheme('system')" in html
+            for emoji in ("✅", "❌", "⚠️", "✨", "📊", "⚙️", "🎁", "🎟"):
+                assert emoji not in html
 
         # 模板与总览
         code, tpl_res = _http_json(url + "api/templates")
