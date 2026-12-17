@@ -11,6 +11,7 @@ from urllib import parse
 _ALLOWED_SCHEMES = {"socks5", "socks4", "http"}
 _DEFAULT_PORTS = {"socks4": 1080, "socks5": 1080, "http": 8080}
 _LOCAL_BIND_HOSTS = {"", "0.0.0.0", "::", "*", "[::]"}
+_COMMON_LOCAL_PROXY_PORTS = (7897, 7890, 10808, 10809, 2080, 7891, 1080)
 
 
 def normalize_proxy_dict(raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -321,6 +322,116 @@ def _parse_windows_proxy_server(proxy_server: str) -> Optional[Dict[str, Any]]:
     return parse_proxy_url(raw)
 
 
+def _recv_exact(sock: socket.socket, n: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            break
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def _probe_socks5_handshake(
+    sock: socket.socket,
+    username: Optional[str] = None,
+    password: Optional[str] = None,
+) -> Tuple[bool, Optional[str]]:
+    if username:
+        greeting = b"\x05\x02\x00\x02"
+    else:
+        greeting = b"\x05\x01\x00"
+    sock.sendall(greeting)
+    resp = _recv_exact(sock, 2)
+    if len(resp) < 2 or resp[0] != 0x05:
+        return False, "目标端口未响应有效的 SOCKS5 协议握手（可能是 HTTP 代理或非代理端口）"
+
+    method = resp[1]
+    if method == 0x00:
+        return True, None
+    if method == 0x02:
+        if not username:
+            return False, "SOCKS5 代理需要用户名和密码认证"
+        u_bytes = username.encode("utf-8")
+        p_bytes = (password or "").encode("utf-8")
+        if len(u_bytes) > 255 or len(p_bytes) > 255:
+            return False, "SOCKS5 代理用户名或密码长度超出协议限制"
+        sock.sendall(
+            b"\x01" + bytes([len(u_bytes)]) + u_bytes + bytes([len(p_bytes)]) + p_bytes
+        )
+        auth_resp = _recv_exact(sock, 2)
+        if len(auth_resp) == 2 and auth_resp[1] == 0x00:
+            return True, None
+        return False, "SOCKS5 代理用户名或密码认证失败"
+    if method == 0xFF:
+        return False, "SOCKS5 代理拒绝了认证方式（可能需要用户名/密码）"
+    return False, f"SOCKS5 代理返回不支持的认证方式: {method}"
+
+
+def _probe_local_proxy_candidate(
+    hostname: str,
+    port: int,
+    *,
+    fallback_scheme: Optional[str] = "http",
+    username: Optional[str] = None,
+    password: Optional[str] = None,
+    timeout: float = 0.4,
+) -> Optional[Dict[str, Any]]:
+    try:
+        with socket.create_connection((hostname, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            try:
+                ok_socks5, _ = _probe_socks5_handshake(
+                    sock, username=username, password=password
+                )
+            except OSError:
+                ok_socks5 = False
+            if ok_socks5:
+                return normalize_proxy_dict(
+                    {
+                        "scheme": "socks5",
+                        "hostname": hostname,
+                        "port": port,
+                        "username": username,
+                        "password": password,
+                    }
+                )
+            if fallback_scheme:
+                return normalize_proxy_dict(
+                    {
+                        "scheme": fallback_scheme,
+                        "hostname": hostname,
+                        "port": port,
+                        "username": username,
+                        "password": password,
+                    }
+                )
+    except OSError:
+        return None
+    return None
+
+
+def _detect_windows_registry_proxy() -> Tuple[bool, Optional[Dict[str, Any]]]:
+    import winreg
+
+    reg_path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, reg_path) as key:
+            try:
+                enabled_raw, _ = winreg.QueryValueEx(key, "ProxyEnable")
+                enabled = int(enabled_raw) == 1
+            except (OSError, ValueError, TypeError):
+                enabled = False
+            try:
+                server, _ = winreg.QueryValueEx(key, "ProxyServer")
+            except OSError:
+                server = ""
+            parsed = _parse_windows_proxy_server(str(server)) if server else None
+            return enabled, parsed
+    except OSError:
+        return False, None
+
+
 def detect_system_proxy() -> Optional[Dict[str, Any]]:
     for env_key in (
         "TG_PROXY",
@@ -339,18 +450,29 @@ def detect_system_proxy() -> Optional[Dict[str, Any]]:
                 pass
 
     if sys.platform == "win32":
-        import winreg
-
-        reg_path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, reg_path) as key:
-                enabled, _ = winreg.QueryValueEx(key, "ProxyEnable")
-                if int(enabled) != 1:
-                    return None
-                server, _ = winreg.QueryValueEx(key, "ProxyServer")
-                return _parse_windows_proxy_server(str(server))
-        except OSError:
-            return None
+        enabled, reg_proxy = _detect_windows_registry_proxy()
+        if enabled and reg_proxy:
+            return reg_proxy
+        if reg_proxy:
+            probed = _probe_local_proxy_candidate(
+                reg_proxy["hostname"],
+                reg_proxy["port"],
+                fallback_scheme=reg_proxy["scheme"],
+                username=reg_proxy.get("username"),
+                password=reg_proxy.get("password"),
+                timeout=0.4,
+            )
+            if probed:
+                return probed
+        for port in _COMMON_LOCAL_PROXY_PORTS:
+            probed = _probe_local_proxy_candidate(
+                "127.0.0.1",
+                port,
+                fallback_scheme=None,
+                timeout=0.25,
+            )
+            if probed:
+                return probed
 
     return None
 
@@ -421,7 +543,19 @@ def test_proxy_connection(
     try:
         with socket.create_connection(
             (norm["hostname"], norm["port"]), timeout=timeout
-        ):
+        ) as sock:
+            if norm["scheme"] == "socks5":
+                remaining = max(0.5, timeout - (time.perf_counter() - start))
+                sock.settimeout(remaining)
+                ok_socks5, err = _probe_socks5_handshake(
+                    sock,
+                    username=norm.get("username"),
+                    password=norm.get("password"),
+                )
+                latency_ms = (time.perf_counter() - start) * 1000.0
+                if not ok_socks5:
+                    return False, latency_ms, err
+                return True, latency_ms, None
             latency_ms = (time.perf_counter() - start) * 1000.0
             return True, latency_ms, None
     except OSError as exc:

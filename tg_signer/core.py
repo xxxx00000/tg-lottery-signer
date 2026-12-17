@@ -239,8 +239,14 @@ get_timezone = _get_timezone
 class Client(SafeGetForumTopics, BaseClient):
     def __init__(self, name: str, *args, **kwargs):
         key = kwargs.pop("key", None)
+        configured_proxy = kwargs.get("proxy")
         super().__init__(name, *args, **kwargs)
         self._use_qr: bool = False
+        self._configured_proxy = (
+            dict(configured_proxy)
+            if isinstance(configured_proxy, dict)
+            else configured_proxy
+        )
         self.key = key or str(pathlib.Path(self.workdir).joinpath(self.name).resolve())
         if self.in_memory and not self.session_string:
             self.load_session_string()
@@ -266,6 +272,15 @@ class Client(SafeGetForumTopics, BaseClient):
                         await self.start()
                 except ConnectionError:
                     pass
+                except BaseException:
+                    _CLIENT_REFS[self.key] = max(0, _CLIENT_REFS[self.key] - 1)
+                    try:
+                        await self.stop()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    if _CLIENT_REFS[self.key] == 0:
+                        _CLIENT_INSTANCES.pop(self.key, None)
+                    raise
             return self
 
     async def authorize_qr(self, except_ids: list[int] | None = None) -> User:
@@ -434,7 +449,14 @@ def get_client(
     api_id, api_hash = get_api_config()
     key = str(pathlib.Path(workdir).joinpath(name).resolve())
     if key in _CLIENT_INSTANCES:
-        return _CLIENT_INSTANCES[key]
+        existing = _CLIENT_INSTANCES[key]
+        if (
+            _CLIENT_REFS.get(key, 0) == 0
+            and getattr(existing, "_configured_proxy", None) != proxy
+        ):
+            _CLIENT_INSTANCES.pop(key, None)
+        else:
+            return existing
     client = Client(
         name,
         api_id=api_id,

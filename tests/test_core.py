@@ -334,6 +334,69 @@ async def test_client_context_manager_ignores_connection_error_during_stop(
 
 
 @pytest.mark.asyncio
+async def test_client_context_manager_recovers_after_start_timeout(
+    monkeypatch, tmp_path
+):
+    import tg_signer.core as core
+
+    attempts = 0
+    stop_calls = 0
+
+    async def fake_start(self):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise TimeoutError("Session(dc_id=5, state=STARTING) is not started")
+        self._fake_started = True
+
+    async def fake_stop(self):
+        nonlocal stop_calls
+        stop_calls += 1
+        self._fake_started = False
+
+    monkeypatch.setattr(core.Client, "start", fake_start)
+    monkeypatch.setattr(core.Client, "stop", fake_stop)
+
+    client1 = get_client(name="acct", workdir=tmp_path)
+    key = client1.key
+
+    with pytest.raises(TimeoutError):
+        async with client1:
+            pass
+
+    assert attempts == 1
+    assert stop_calls == 1
+    assert core._CLIENT_REFS[key] == 0
+    assert key not in core._CLIENT_INSTANCES
+
+    # Subsequent retry must create a clean instance and invoke start() again
+    client2 = get_client(name="acct", workdir=tmp_path)
+    assert client2 is not client1
+    async with client2 as active:
+        assert active is client2
+        assert getattr(client2, "_fake_started", False) is True
+        assert core._CLIENT_REFS[key] == 1
+
+    assert attempts == 2
+    assert stop_calls == 2
+    assert core._CLIENT_REFS[key] == 0
+    assert key not in core._CLIENT_INSTANCES
+
+
+def test_get_client_recreates_idle_instance_when_proxy_changes(tmp_path):
+    p1 = {"scheme": "socks5", "hostname": "127.0.0.1", "port": 7890}
+    p2 = {"scheme": "socks5", "hostname": "127.0.0.1", "port": 7897}
+
+    c1 = get_client(name="acct", workdir=tmp_path, proxy=p1)
+    c1_same = get_client(name="acct", workdir=tmp_path, proxy=p1)
+    assert c1_same is c1
+
+    c2 = get_client(name="acct", workdir=tmp_path, proxy=p2)
+    assert c2 is not c1
+    assert c2._configured_proxy == p2
+
+
+@pytest.mark.asyncio
 async def test_login_bootstrap_is_shared_between_concurrent_workers(
     monkeypatch, signer_factory
 ):
