@@ -311,46 +311,65 @@ def wait_for_proxy_ready(
     logger: Optional[logging.Logger] = None,
     stop_event: Optional[threading.Event] = None,
 ) -> bool:
-    proxy = get_proxy(None, workdir=workdir)
-    if not proxy:
-        return True
-
     deadline = time.monotonic() + max(0, timeout_seconds)
-    warned = False
+    last_proxy_key: Optional[tuple] = None
+    last_proxy_desc: Optional[str] = None
     while True:
         if stop_event is not None and stop_event.is_set():
             return False
+        proxy = get_proxy(None, workdir=workdir)
+        if not proxy:
+            if logger and last_proxy_desc is not None:
+                logger.info("检测到代理配置已清除，改为直连启动")
+            return True
+        proxy_desc = f"{proxy['scheme']}://{proxy['hostname']}:{proxy['port']}"
+        proxy_key = (
+            proxy["scheme"],
+            proxy["hostname"],
+            proxy["port"],
+            proxy.get("username"),
+            proxy.get("password"),
+        )
+        if last_proxy_key is not None and proxy_key != last_proxy_key:
+            if logger:
+                if proxy_desc != last_proxy_desc:
+                    logger.info(
+                        "检测到代理配置已更新: %s -> %s，立即切换检测",
+                        last_proxy_desc,
+                        proxy_desc,
+                    )
+                else:
+                    logger.info(
+                        "检测到代理配置（认证信息）已更新: %s，立即切换检测",
+                        proxy_desc,
+                    )
+            deadline = time.monotonic() + max(0, timeout_seconds)
         ok, latency_ms, err = test_proxy_connection(proxy, timeout=2.0)
         if ok:
             if logger:
                 logger.info(
-                    "代理端口已就绪: %s://%s:%s (%.1f ms)",
-                    proxy["scheme"],
-                    proxy["hostname"],
-                    proxy["port"],
+                    "代理端口已就绪: %s (%.1f ms)",
+                    proxy_desc,
                     latency_ms,
                 )
             return True
         if time.monotonic() >= deadline:
             if logger:
                 logger.warning(
-                    "等待代理端口就绪超时 (%ss): %s://%s:%s (%s)，将继续尝试启动",
+                    "等待代理端口就绪超时 (%ss): %s (%s)，将继续尝试启动",
                     timeout_seconds,
-                    proxy["scheme"],
-                    proxy["hostname"],
-                    proxy["port"],
+                    proxy_desc,
                     err,
                 )
             return False
-        if logger and not warned:
+        if logger and proxy_key != last_proxy_key:
             logger.info(
-                "等待代理客户端就绪: %s://%s:%s (最多等待 %ss)...",
-                proxy["scheme"],
-                proxy["hostname"],
-                proxy["port"],
+                "等待代理客户端就绪: %s (最多等待 %ss)...",
+                proxy_desc,
                 timeout_seconds,
             )
-            warned = True
+        last_proxy_key = proxy_key
+        last_proxy_desc = proxy_desc
         if stop_event is not None:
             if stop_event.wait(max(0.05, poll_interval)):
                 return False
@@ -390,6 +409,27 @@ def _setup_autostart_logger(log_dir: Path) -> logging.Logger:
     pyrogram_logger.propagate = False
     pyrogram_logger.addHandler(fh)
     return daemon_logger
+
+
+def _cancel_pending_tasks(
+    loop: asyncio.AbstractEventLoop, timeout: float = 3.0
+) -> None:
+    if loop.is_closed():
+        return
+    pending = [t for t in asyncio.all_tasks(loop) if not t.done()]
+    if not pending:
+        return
+    for task in pending:
+        task.cancel()
+    try:
+        done, _ = loop.run_until_complete(
+            asyncio.wait(pending, timeout=max(0.1, timeout))
+        )
+        for task in done:
+            if not task.cancelled():
+                task.exception()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _run_worker_loop(
@@ -462,6 +502,7 @@ def _run_worker_loop(
                 )
             finally:
                 loop_holder["task"] = None
+                _cancel_pending_tasks(loop)
 
             if stop_event.wait(backoff):
                 return 0

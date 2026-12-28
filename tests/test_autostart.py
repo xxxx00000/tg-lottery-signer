@@ -124,6 +124,144 @@ def test_wait_for_proxy_ready(tmp_path, monkeypatch):
     )
 
 
+def test_wait_for_proxy_ready_hot_reloads_and_clear(tmp_path, monkeypatch):
+    # 初始指向不可用的 7897，轮询期间热切换为可用的 7890，应立即切换并成功返回
+    save_proxy_config(
+        tmp_path,
+        {"scheme": "socks5", "hostname": "127.0.0.1", "port": 7897},
+    )
+    seen_ports = []
+
+    def fake_test_switch(proxy, timeout=2.0):
+        seen_ports.append(proxy["port"])
+        if len(seen_ports) == 1:
+            # 模拟用户在等待期间通过 GUI 将代理端口改为 7890
+            save_proxy_config(
+                tmp_path,
+                {"scheme": "socks5", "hostname": "127.0.0.1", "port": 7890},
+            )
+            return False, 1.0, "refused"
+        return (proxy["port"] == 7890), 0.5, None if proxy["port"] == 7890 else "wrong"
+
+    monkeypatch.setattr(autostart, "test_proxy_connection", fake_test_switch)
+    logs = []
+
+    class DummyLogger:
+        def info(self, msg, *args):
+            logs.append(msg % args if args else msg)
+
+        def warning(self, msg, *args):
+            logs.append(msg % args if args else msg)
+
+    assert (
+        autostart.wait_for_proxy_ready(
+            tmp_path, timeout_seconds=5, poll_interval=0.05, logger=DummyLogger()
+        )
+        is True
+    )
+    assert seen_ports == [7897, 7890]
+    assert any("已更新" in line and "7890" in line for line in logs)
+
+    # 等待期间清除代理配置（改为直连），应立即返回 True
+    save_proxy_config(
+        tmp_path,
+        {"scheme": "socks5", "hostname": "127.0.0.1", "port": 7897},
+    )
+    logs.clear()
+
+    def fake_test_clear(proxy, timeout=2.0):
+        (tmp_path / "proxy.json").unlink()
+        return False, 1.0, "refused"
+
+    monkeypatch.setattr(autostart, "test_proxy_connection", fake_test_clear)
+    assert (
+        autostart.wait_for_proxy_ready(
+            tmp_path, timeout_seconds=5, poll_interval=0.05, logger=DummyLogger()
+        )
+        is True
+    )
+    assert any("已清除" in line for line in logs)
+
+
+def test_wait_for_proxy_ready_resets_deadline_on_auth_change(tmp_path, monkeypatch):
+    # 仅修改认证信息且端口不变时，也应感知配置变更并触发新日志（且不泄露密码）
+    save_proxy_config(
+        tmp_path,
+        {
+            "scheme": "socks5",
+            "hostname": "127.0.0.1",
+            "port": 7890,
+            "username": "u1",
+            "password": "secret_password",
+        },
+    )
+    seen_users = []
+
+    def fake_test_auth(proxy, timeout=2.0):
+        seen_users.append(proxy.get("username"))
+        if len(seen_users) == 1:
+            save_proxy_config(
+                tmp_path,
+                {
+                    "scheme": "socks5",
+                    "hostname": "127.0.0.1",
+                    "port": 7890,
+                    "username": "u2",
+                    "password": "new_secret_password",
+                },
+            )
+            return False, 1.0, "auth failed"
+        return True, 0.5, None
+
+    monkeypatch.setattr(autostart, "test_proxy_connection", fake_test_auth)
+    logs = []
+
+    class DummyLogger:
+        def info(self, msg, *args):
+            logs.append(msg % args if args else msg)
+
+        def warning(self, msg, *args):
+            logs.append(msg % args if args else msg)
+
+    assert (
+        autostart.wait_for_proxy_ready(
+            tmp_path, timeout_seconds=5, poll_interval=0.05, logger=DummyLogger()
+        )
+        is True
+    )
+    assert seen_users == ["u1", "u2"]
+    assert any("认证信息" in line for line in logs)
+    assert not any("secret_password" in line for line in logs)
+
+
+def test_cancel_pending_tasks_cleans_orphan_tasks():
+    import asyncio
+
+    loop = asyncio.new_event_loop()
+    state = {"cancelled": False, "ran_after_cancel": False}
+
+    async def orphan():
+        try:
+            await asyncio.sleep(300)
+            state["ran_after_cancel"] = True
+        except asyncio.CancelledError:
+            state["cancelled"] = True
+            raise
+
+    try:
+        task = loop.create_task(orphan())
+        loop.run_until_complete(asyncio.sleep(0))
+        assert not task.done()
+
+        autostart._cancel_pending_tasks(loop, timeout=2.0)
+
+        assert task.done()
+        assert state["cancelled"] is True
+        assert state["ran_after_cancel"] is False
+    finally:
+        loop.close()
+
+
 def test_pid_file_and_session_checks(tmp_path, monkeypatch):
     workdir = tmp_path / ".signer"
     session_dir = tmp_path / "sessions"
