@@ -1,5 +1,5 @@
-from click.testing import CliRunner
 import pytest
+from click.testing import CliRunner
 
 import tg_signer.cli.signer as signer_cli
 from tg_signer.core import Client, get_api_config
@@ -17,7 +17,7 @@ def test_get_api_config_reads_dotenv_and_prefers_env(tmp_path, monkeypatch):
 
     # 有 .env 时自动读取
     (tmp_path / ".env").write_text(
-        '# comment\nTG_API_ID="1234567"\nTG_API_HASH=\'abcdef123456\'\n',
+        "# comment\nTG_API_ID=\"1234567\"\nTG_API_HASH='abcdef123456'\n",
         encoding="utf-8",
     )
     assert get_api_config() == (1234567, "abcdef123456")

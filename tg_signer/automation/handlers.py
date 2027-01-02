@@ -13,10 +13,12 @@ from typing import Any, Awaitable, Callable, Dict, Iterable, Literal, Optional
 from pyrogram import errors
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
+from tg_signer.common.formatting import SafeFormatDict
 from tg_signer.config import HttpCallback, UDPForward
-from tg_signer.core import UserMonitor
+from tg_signer.integrations.forwarders import http_api_callback, udp_forward
 from tg_signer.notification.server_chan import sc_send
 
+from .dedup import ActivityDedupStore
 from .models import AutomationContext, Event
 
 # 统一 handler 返回值语义：
@@ -28,11 +30,7 @@ HandlerFn = Callable[
 ]
 
 _REGISTRY: Dict[str, HandlerFn] = {}
-
-
-class SafeFormatDict(dict):
-    def __missing__(self, key):
-        return "{" + key + "}"
+_FALLBACK_DEDUP = ActivityDedupStore(max_entries=500)
 
 
 def render_template(text: Any, event: Event, ctx: AutomationContext) -> Any:
@@ -236,8 +234,9 @@ async def send_text(
     text = render_template(text, event, ctx)
     delete_after = params.get("delete_after")
     reply_to_message_id = params.get("reply_to_message_id")
+    message_thread_id = params.get("message_thread_id")
     ctx.log(
-        f"send_text: chat_id={chat_id}, delete_after={delete_after}, reply_to={reply_to_message_id}",
+        f"send_text: chat_id={chat_id}, thread={message_thread_id}, delete_after={delete_after}, reply_to={reply_to_message_id}",
         level="DEBUG",
     )
     await ctx.worker.send_message(
@@ -245,6 +244,7 @@ async def send_text(
         text,
         delete_after=delete_after,
         reply_to_message_id=reply_to_message_id,
+        message_thread_id=message_thread_id,
     )
     return "continue"
 
@@ -268,8 +268,9 @@ async def reply_text(
         return "stop"
     text = render_template(text, event, ctx)
     delete_after = params.get("delete_after")
+    message_thread_id = params.get("message_thread_id")
     ctx.log(
-        f"reply_text: chat_id={chat_id}, reply_to={reply_to_message_id}, delete_after={delete_after}",
+        f"reply_text: chat_id={chat_id}, thread={message_thread_id}, reply_to={reply_to_message_id}, delete_after={delete_after}",
         level="DEBUG",
     )
     await ctx.worker.send_message(
@@ -277,6 +278,7 @@ async def reply_text(
         text,
         delete_after=delete_after,
         reply_to_message_id=reply_to_message_id,
+        message_thread_id=message_thread_id,
     )
     return "continue"
 
@@ -291,8 +293,12 @@ async def extract_regex(
     text = params.get("text")
     if text is None:
         text = message_text(event.message)
-    flags = re.IGNORECASE if params.get("ignore_case", True) else 0
-    match = re.search(pattern, text, flags=flags)
+    flags = re.IGNORECASE if as_bool(params.get("ignore_case", True)) else 0
+    try:
+        match = re.search(pattern, text, flags=flags)
+    except re.error as exc:
+        ctx.log(f"extract_regex: 正则无效 ({pattern!r}): {exc}", level="WARNING")
+        return "continue"
     if not match:
         ctx.log("extract_regex: 未匹配到结果", level="DEBUG")
         return "continue"
@@ -435,7 +441,7 @@ async def external_forward(
             except Exception:  # noqa: BLE001
                 ctx.log("external_forward: UDP配置无效", level="WARNING")
                 continue
-            await UserMonitor.udp_forward(cfg, event.message)
+            await udp_forward(cfg, event.message)
             success_count += 1
         elif t_type == "http":
             try:
@@ -443,7 +449,7 @@ async def external_forward(
             except Exception:  # noqa: BLE001
                 ctx.log("external_forward: HTTP配置无效", level="WARNING")
                 continue
-            await UserMonitor.http_api_callback(cfg, event.message)
+            await http_api_callback(cfg, event.message)
             success_count += 1
         else:
             ctx.log(f"external_forward: 未知目标类型 {t_type}", level="DEBUG")
@@ -651,9 +657,7 @@ def _append_dedup_list(items: list[str], value: str, max_len: int = 500) -> list
     return updated
 
 
-def _format_callback_reply(
-    answer_msg: str, answer_url: str
-) -> str:
+def _format_callback_reply(answer_msg: str, answer_url: str) -> str:
     if answer_msg and answer_url:
         return f"{answer_msg} (url: {answer_url})"
     if answer_msg:
@@ -691,12 +695,11 @@ async def click_inline_button(
     ctx.vars["activity_id"] = activity_id
 
     scope_key = f"{Path(ctx.workdir).resolve()}:{event.rule_id}"
+    dedup_store = getattr(ctx, "dedup", None) or _FALLBACK_DEDUP
+    scoped_activity_key = f"{scope_key}:{activity_id}"
     async with contextlib.AsyncExitStack() as stack:
         if activity_id:
-            loop_id = id(asyncio.get_running_loop())
-            lock_key = (loop_id, scope_key, activity_id)
-            lock = _ACTIVITY_LOCKS.setdefault(lock_key, asyncio.Lock())
-            await stack.enter_async_context(lock)
+            await stack.enter_async_context(dedup_store.lock_for(scoped_activity_key))
 
         chat_id = message.chat.id
         msg_key = f"{chat_id}:{message.id}"
@@ -714,9 +717,9 @@ async def click_inline_button(
             or persisted_vars.get("_clicked_activities")
             or []
         )
-        completed_set = _COMPLETED_ACTIVITIES.setdefault(scope_key, set())
-        if activity_id and (
-            activity_id in clicked_activities or activity_id in completed_set
+        if activity_id and dedup_store.is_activity_done(
+            scoped_activity_key,
+            persisted={f"{scope_key}:{aid}" for aid in clicked_activities},
         ):
             ctx.log(
                 f"click_inline_button: 活动 #{activity_id} 已参与过，跳过跨群重复点击",
@@ -728,9 +731,12 @@ async def click_inline_button(
         if delay_ms > 0:
             await asyncio.sleep(delay_ms / 1000.0)
 
-        timeout = float(params.get("timeout", 10.0) or 10.0)
-        max_retries = max(0, int(params.get("max_retries", 2) or 0))
-        retry_interval = max(0.0, float(params.get("retry_interval_seconds", 0.3) or 0.3))
+        raw_timeout = params.get("timeout", 10.0)
+        timeout = 10.0 if raw_timeout is None else max(0.0, float(raw_timeout))
+        raw_retries = params.get("max_retries", 2)
+        max_retries = 2 if raw_retries is None else max(0, int(raw_retries))
+        raw_interval = params.get("retry_interval_seconds", 0.3)
+        retry_interval = 0.3 if raw_interval is None else max(0.0, float(raw_interval))
 
         result_var = str(params.get("result_var") or "click_result")
         status_var = str(params.get("status_var") or "click_status")
@@ -739,17 +745,35 @@ async def click_inline_button(
 
         answer = None
         last_error: Optional[Exception] = None
+        api_caller = getattr(ctx.worker, "_call_telegram_api", None)
+        worker_has_key = (
+            getattr(getattr(ctx.worker, "app", None), "key", None) is not None
+        )
         for attempt in range(max_retries + 1):
             try:
-                answer = await ctx.client.request_callback_answer(
-                    chat_id=chat_id,
-                    message_id=message.id,
-                    callback_data=target_btn.callback_data,
-                    timeout=timeout,
-                )
+
+                async def _do_click():
+                    return await ctx.client.request_callback_answer(
+                        chat_id=chat_id,
+                        message_id=message.id,
+                        callback_data=target_btn.callback_data,
+                        timeout=timeout,
+                    )
+
+                if callable(api_caller) and worker_has_key:
+                    answer = await api_caller(
+                        "messages.GetBotCallbackAnswer", _do_click
+                    )
+                else:
+                    answer = await _do_click()
                 last_error = None
                 break
-            except (asyncio.TimeoutError, TimeoutError, OSError, ConnectionError) as exc:
+            except (
+                asyncio.TimeoutError,
+                TimeoutError,
+                OSError,
+                ConnectionError,
+            ) as exc:
                 last_error = exc
                 if attempt < max_retries:
                     ctx.log(
@@ -779,7 +803,11 @@ async def click_inline_button(
         answer_url = (getattr(answer, "url", None) or "").strip()
         answer_alert = bool(getattr(answer, "alert", False))
 
-        success_keywords = params.get("success_keywords") or ["成功", "已参与", "报名成功"]
+        success_keywords = params.get("success_keywords") or [
+            "成功",
+            "已参与",
+            "报名成功",
+        ]
         failure_keywords = params.get("failure_keywords") or [
             "已结束",
             "已满",
@@ -800,13 +828,17 @@ async def click_inline_button(
         ctx.vars["click_url"] = answer_url
 
         if dedup_message:
-            ctx.vars["_clicked_messages"] = _append_dedup_list(clicked_messages, msg_key)
+            ctx.vars["_clicked_messages"] = _append_dedup_list(
+                clicked_messages, msg_key
+            )
         dedup_on_success_only = as_bool(params.get("dedup_on_success_only", True))
-        if activity_id and (not dedup_on_success_only or status in {"success", "clicked"}):
+        if activity_id and (
+            not dedup_on_success_only or status in {"success", "clicked"}
+        ):
             ctx.vars["_clicked_activities"] = _append_dedup_list(
                 clicked_activities, activity_id
             )
-            completed_set.add(activity_id)
+            dedup_store.mark_activity_done(scoped_activity_key, status=status)
 
         ctx.log(
             f"click_inline_button: chat={chat_id}, msg={message.id}, btn={target_btn.text!r}, "

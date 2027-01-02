@@ -25,12 +25,12 @@ from pydantic import (
 from pyrogram.types import Chat, Message
 from typing_extensions import Self, TypeAlias
 
+from tg_signer.common.formatting import SafeFormatDict
+from tg_signer.common.time_windows import (
+    validate_time_windows,
+)
+
 ChatId: TypeAlias = Union[int, str]
-
-
-class SafeFormatDict(dict):
-    def __missing__(self, key):
-        return "{" + key + "}"
 
 
 def normalize_chat_username(value: str) -> str:
@@ -469,6 +469,8 @@ class MatchConfig(BaseJSONConfig):
         rule_value = self.rule_value
         if self.rule == "all":
             return True
+        if rule_value is None or rule_value == "":
+            return False
         if self.rule == "exact":
             if self.ignore_case:
                 return rule_value.lower() == text.lower()
@@ -479,7 +481,10 @@ class MatchConfig(BaseJSONConfig):
             return rule_value in text
         elif self.rule == "regex":
             flags = re.IGNORECASE if self.ignore_case else 0
-            return bool(re.search(rule_value, text, flags=flags))
+            try:
+                return bool(re.search(rule_value, text, flags=flags))
+            except re.error:
+                return False
         return False
 
     def match_chat(self, chat: "Chat"):
@@ -554,29 +559,6 @@ class MonitorConfig(BaseJSONConfig):
 
 
 TextRuleT: TypeAlias = MatchRuleT
-
-_TIME_WINDOW_RE = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$")
-
-
-def validate_time_windows(
-    windows: Optional[List[str]],
-) -> Optional[List[str]]:
-    if windows is None:
-        return None
-    normalized: List[str] = []
-    for item in windows:
-        if not isinstance(item, str):
-            raise ValueError(f"时间窗口必须是字符串，如 '09:00-09:15'，收到: {item!r}")
-        match = _TIME_WINDOW_RE.match(item)
-        if not match:
-            raise ValueError(
-                f"时间窗口格式无效: {item!r}，请使用 'HH:MM-HH:MM'，如 '09:00-09:15'"
-            )
-        sh, sm, eh, em = (int(g) for g in match.groups())
-        if not (0 <= sh <= 23 and 0 <= sm <= 59 and 0 <= eh <= 23 and 0 <= em <= 59):
-            raise ValueError(f"时间窗口小时或分钟越界: {item!r}")
-        normalized.append(f"{sh:02d}:{sm:02d}-{eh:02d}:{em:02d}")
-    return normalized
 
 
 class MessageTriggerParams(BaseModel):

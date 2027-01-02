@@ -2,13 +2,13 @@ import argparse
 import asyncio
 import ctypes
 import logging
-from logging.handlers import RotatingFileHandler
 import os
 import signal
 import subprocess
 import sys
 import threading
 import time
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Callable, Optional, Tuple
 
@@ -98,9 +98,7 @@ def build_autostart_command(
     return subprocess.list2cmdline(args)
 
 
-def enable_windows_autostart(
-    command: str, name: str = DEFAULT_REG_NAME
-) -> None:
+def enable_windows_autostart(command: str, name: str = DEFAULT_REG_NAME) -> None:
     winreg = _get_winreg()
     with winreg.CreateKeyEx(
         winreg.HKEY_CURRENT_USER, RUN_REG_PATH, 0, winreg.KEY_SET_VALUE
@@ -134,9 +132,7 @@ def get_windows_autostart_command(
         return None
 
 
-def has_saved_session(
-    session_dir: Path, account: str = "my_account"
-) -> bool:
+def has_saved_session(session_dir: Path, account: str = "my_account") -> bool:
     if os.environ.get("TG_SESSION_STRING"):
         return True
     base = Path(session_dir)
@@ -478,6 +474,7 @@ def _run_worker_loop(
                 loop=loop,
                 on_status_change=on_status,
             )
+            started_at = time.monotonic()
             try:
                 daemon_logger.info("启动自动化任务: %s", task_name)
                 task = loop.create_task(worker.run())
@@ -496,6 +493,8 @@ def _run_worker_loop(
             except Exception as exc:  # noqa: BLE001
                 if stop_event.is_set():
                     return 0
+                if time.monotonic() - started_at >= 60.0:
+                    backoff = 10
                 on_status("reconnecting", f"异常重启中 ({backoff}s 后重试)")
                 daemon_logger.exception(
                     "自动化任务异常退出 (%s)，%ss 后自动重启...", exc, backoff
@@ -526,6 +525,7 @@ def run_daemon(
     proxy_wait: int = 180,
     max_backoff: int = 120,
     enable_tray: bool = True,
+    tray_factory: Optional[Callable[..., Any]] = None,
 ) -> int:
     os.chdir(Path(project_dir).resolve())
     workdir_path = Path(workdir)
@@ -581,14 +581,16 @@ def run_daemon(
 
     try:
         use_tray = enable_tray and sys.platform == "win32"
-        tray_cls = None
-        if use_tray:
+        tray_cls = tray_factory
+        if use_tray and tray_cls is None:
             try:
                 from tg_signer.tray import LotteryTrayController
 
                 tray_cls = LotteryTrayController
             except Exception as exc:  # noqa: BLE001
-                daemon_logger.warning("无法初始化系统托盘，降级为无托盘后台运行: %s", exc)
+                daemon_logger.warning(
+                    "无法初始化系统托盘，降级为无托盘后台运行: %s", exc
+                )
                 tray_cls = None
 
         if tray_cls is None:
@@ -672,7 +674,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
     project_dir = (
-        Path(args.project_dir) if args.project_dir is not None else default_project_dir()
+        Path(args.project_dir)
+        if args.project_dir is not None
+        else default_project_dir()
     )
     return run_daemon(
         project_dir=project_dir,

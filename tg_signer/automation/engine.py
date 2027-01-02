@@ -3,13 +3,10 @@ import contextlib
 import json
 import logging
 import random
-import re
 from collections import OrderedDict, defaultdict
-from datetime import datetime, timedelta, timezone
-from datetime import time as dt_time
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple, Union
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from croniter import CroniterBadCronError, croniter
 from pyrogram import errors, filters
@@ -17,6 +14,10 @@ from pyrogram.handlers import EditedMessageHandler, MessageHandler
 from pyrogram.methods.utilities.idle import idle
 from pyrogram.types import Message
 
+from tg_signer.common.time_windows import (
+    is_within_time_windows,
+    seconds_until_window_change,
+)
 from tg_signer.config import (
     AutomationConfig,
     FilterConfig,
@@ -28,95 +29,26 @@ from tg_signer.config import (
 )
 from tg_signer.core import BaseUserWorker, get_now
 
+from .dedup import ActivityDedupStore
 from .handlers import (
     get_handler,
     list_handlers,
     load_plugins,
     register_builtin_handlers,
 )
+from .matcher import (
+    extract_message_text,
+    match_text_rule,
+)
+from .matcher import (
+    match_chat as _matcher_match_chat,
+)
+from .matcher import (
+    match_user as _matcher_match_user,
+)
 from .models import AutomationContext, Event, RuleStateStore
 
 logger = logging.getLogger("tg-signer")
-
-_TIME_WINDOW_RE = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$")
-_UTC8_FALLBACK_TZS = {"Asia/Shanghai", "Asia/Chongqing", "Asia/Harbin", "Asia/Urumqi", "PRC"}
-
-
-def parse_time_window(spec: str) -> Tuple[dt_time, dt_time]:
-    match = _TIME_WINDOW_RE.match(spec)
-    if not match:
-        raise ValueError(f"时间窗口格式无效: {spec!r}")
-    sh, sm, eh, em = (int(g) for g in match.groups())
-    if not (0 <= sh <= 23 and 0 <= sm <= 59 and 0 <= eh <= 23 and 0 <= em <= 59):
-        raise ValueError(f"时间窗口小时或分钟越界: {spec!r}")
-    return dt_time(sh, sm), dt_time(eh, em)
-
-
-def get_now_in_timezone(
-    tz_name: Optional[str] = None, now: Optional[datetime] = None
-) -> datetime:
-    current = now if now is not None else get_now()
-    if not tz_name:
-        return current
-    try:
-        tz = ZoneInfo(tz_name)
-    except ZoneInfoNotFoundError as exc:
-        if tz_name in _UTC8_FALLBACK_TZS:
-            tz = timezone(timedelta(hours=8), name=tz_name)
-        else:
-            raise ValueError(f"未知时区: {tz_name}") from exc
-    if current.tzinfo is None:
-        return current.replace(tzinfo=tz)
-    return current.astimezone(tz)
-
-
-def seconds_until_window_change(
-    now: datetime, windows: List[str], tz_name: Optional[str] = None
-) -> Tuple[bool, float]:
-    if not windows:
-        return True, 0.0
-    local_dt = get_now_in_timezone(tz_name, now)
-    today = local_dt.date()
-    tzinfo = local_dt.tzinfo
-
-    intervals: List[Tuple[datetime, datetime]] = []
-    for spec in windows:
-        start_t, end_t = parse_time_window(spec)
-        if start_t == end_t:
-            return True, 86400.0
-        for day_offset in (-1, 0, 1):
-            base_day = today + timedelta(days=day_offset)
-            s_dt = datetime.combine(base_day, start_t, tzinfo=tzinfo)
-            end_day = base_day if start_t < end_t else base_day + timedelta(days=1)
-            e_dt = datetime.combine(end_day, end_t, tzinfo=tzinfo)
-            intervals.append((s_dt, e_dt))
-
-    intervals.sort(key=lambda item: item[0])
-    merged: List[Tuple[datetime, datetime]] = []
-    for s_dt, e_dt in intervals:
-        if merged and s_dt <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], e_dt))
-        else:
-            merged.append((s_dt, e_dt))
-
-    for s_dt, e_dt in merged:
-        if s_dt <= local_dt < e_dt:
-            return True, max(0.0, (e_dt - local_dt).total_seconds())
-
-    for s_dt, _ in merged:
-        if s_dt > local_dt:
-            return False, max(0.0, (s_dt - local_dt).total_seconds())
-
-    return False, 60.0
-
-
-def is_within_time_windows(
-    now: datetime, windows: Optional[List[str]], tz_name: Optional[str] = None
-) -> bool:
-    if not windows:
-        return True
-    active, _ = seconds_until_window_change(now, windows, tz_name=tz_name)
-    return active
 
 
 class UserAutomation(BaseUserWorker[AutomationConfig]):
@@ -139,6 +71,7 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
         super().__init__(*args, **kwargs)
         self._on_status_change = on_status_change
         self.state = RuleStateStore(self.state_file, logger)
+        self.dedup = ActivityDedupStore(max_entries=500)
         self._tick_seconds = 1.0
         self._handlers_registered = False
         self._msg_handler = MessageHandler(self.on_message, filters.all)
@@ -334,6 +267,9 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
             for task in startup_tasks:
                 task.cancel()
             timer_task.cancel()
+            for task in (*startup_tasks, timer_task):
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
             return
 
         windows_label = ", ".join(cfg.active_windows)
@@ -372,7 +308,9 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
                         else None
                     )
                     try:
-                        self._notify_status("monitoring", f"实时监听中 ({windows_label})")
+                        self._notify_status(
+                            "monitoring", f"实时监听中 ({windows_label})"
+                        )
                         self.log(
                             f"进入监控时间窗口（{windows_label}），开始实时监听...",
                             level="INFO",
@@ -544,7 +482,7 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
                 ),
                 return_exceptions=True,
             )
-            for (cid, tid), res in zip(targets, results):
+            for (cid, tid), res in zip(targets, results, strict=True):
                 if isinstance(res, asyncio.CancelledError):
                     raise res
                 if isinstance(res, errors.FloodWait):
@@ -695,7 +633,9 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
                         if sender
                         else getattr(getattr(message, "sender_chat", None), "id", None)
                     )
-                    preview = (message.text or message.caption or "").replace("\n", " ")[:40]
+                    preview = (message.text or message.caption or "").replace(
+                        "\n", " "
+                    )[:40]
                     self.log(
                         f"收到目标群消息: chat={message.chat.id}, thread={getattr(message, 'message_thread_id', None)}, "
                         f"msg_id={message.id}, from={sender_desc}, text={preview!r}",
@@ -830,10 +770,7 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
         if filter_cfg.chat_id or filter_cfg.chat_ids:
             if not self._match_chat(message, filter_cfg.chat_id, filter_cfg.chat_ids):
                 return False
-        if (
-            filter_cfg.message_thread_id is not None
-            or filter_cfg.message_thread_ids
-        ):
+        if filter_cfg.message_thread_id is not None or filter_cfg.message_thread_ids:
             if not self._match_thread(
                 message,
                 filter_cfg.message_thread_id,
@@ -851,25 +788,13 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
                 get_now(), filter_cfg.time_windows, tz_name=tz_name
             ):
                 return False
-        text = message.text or message.caption or ""
-        rule = filter_cfg.text_rule
-        value = filter_cfg.text_value or ""
-        if rule != "all" and not value:
-            return False
-        if rule == "all":
-            return True
-        if rule == "exact":
-            if filter_cfg.ignore_case:
-                return text.lower() == value.lower()
-            return text == value
-        if rule == "contains":
-            if filter_cfg.ignore_case:
-                return value.lower() in text.lower()
-            return value in text
-        if rule == "regex":
-            flags = 0 if not filter_cfg.ignore_case else re.IGNORECASE
-            return re.search(value, text, flags=flags) is not None
-        return False
+        text = extract_message_text(message)
+        return match_text_rule(
+            text,
+            rule=filter_cfg.text_rule,
+            value=filter_cfg.text_value,
+            ignore_case=filter_cfg.ignore_case,
+        )
 
     def _match_thread(
         self,
@@ -890,20 +815,7 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
     def _match_user(
         self, message: Message, from_user_ids: Iterable[Union[int, str]]
     ) -> bool:
-        if not message.from_user:
-            return True
-        normalized = {
-            self._normalize_user_id(item) for item in from_user_ids if item is not None
-        }
-        user_id = message.from_user.id
-        username = message.from_user.username
-        if user_id in normalized:
-            return True
-        if username and username.lower().strip("@") in normalized:
-            return True
-        if "me" in normalized and message.from_user.is_self:
-            return True
-        return False
+        return _matcher_match_user(message, from_user_ids)
 
     def _normalize_user_id(self, value: Union[int, str]) -> Union[int, str]:
         if isinstance(value, str):
@@ -918,20 +830,7 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
         chat_id: Optional[Union[int, str]],
         chat_ids: Optional[List[Union[int, str]]],
     ) -> bool:
-        if chat_ids is None:
-            chat_ids = []
-        if chat_id is not None:
-            chat_ids = list(chat_ids) + [chat_id]
-        if not chat_ids:
-            return True
-        for target in chat_ids:
-            if isinstance(target, int) and message.chat.id == target:
-                return True
-            if isinstance(target, str):
-                target_norm = target.strip("@")
-                if message.chat.username == target_norm:
-                    return True
-        return False
+        return _matcher_match_chat(message.chat, chat_id=chat_id, chat_ids=chat_ids)
 
     async def _run_rule(self, rule: RuleConfig, event: Event) -> None:
         # 规则级变量 = 配置初始变量 + 持久化状态变量（后者覆盖前者）。
@@ -947,6 +846,7 @@ class UserAutomation(BaseUserWorker[AutomationConfig]):
             logger=logger,
             worker=self,
             workdir=self.workdir,
+            dedup=self.dedup,
         )
         for handler_cfg in rule.handlers:
             handler = get_handler(handler_cfg.handler)

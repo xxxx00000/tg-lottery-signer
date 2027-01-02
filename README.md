@@ -16,8 +16,8 @@
 4. **论坛话题精确过滤**：支持 `message_thread_id` / `message_thread_ids`，精准监听指定群组内的特定话题分区。
 5. **二维码免验证码登录 & 一键代理导入**：支持 `login --qr` 手机 Telegram 扫码登录；支持自动检测 Windows 系统代理或导入 Clash YAML、v2rayN/Sing-box JSON、`socks5://`/`http://`/`tg://socks` 链接并持久化至 `.signer/proxy.json`。
 6. **内置零依赖可视化 Web GUI (`tg-signer gui`)**：
-   - 采用 Neutral Studio 桌面工作台布局（侧边导航栏 + 紧凑顶栏 + 独立滚动内容区），默认支持 **浅色 / 深色 / 跟随系统** 三态主题无缝切换（`localStorage` 持久化防闪烁）与纯矢量单色 SVG 图标体系。
-   - 支持可视化新增、编辑、校验、删除全部三类任务：**自动化任务 (`automation`)**、**每日定时签到 (`signer`)**、**消息监控转发 (`monitor`)**，支持「可视化表单 ↔ 高级 JSON」双向同步与通用模板一键套用。
+   - 采用零构建 **原生 ES Modules + 无 UI 核心状态/API 层 (`js/core/`) + 语义化 CSS Token** 架构（`tg_signer/gui/static/`），内置 **4 套可实时切换的完整 UI 风格**（**Apple 精致桌面** / **Material 3 动态** / **Nothing 极客工业** / **Spatial 空间玻璃**），每套均支持 **浅色 / 深色 / 跟随系统** 三态切换与 `localStorage` 首屏零闪屏持久化；风格切换器位于 **「系统与设置」** 顶部，各页顶栏仅保留深浅主题切换。
+   - 提供 **Proof「编辑即预览」任务工作台**：编辑时并排实时渲染执行流预览（窗口 → 触发 → 过滤 → 动作链），完整覆盖全部 **14 个自动化处理器**、3 类触发器（含复数 `chat_ids` / `message_thread_ids`）、5 类签到动作与监控外部转发，内置草稿未保存拦截、重命名、无障碍确认弹窗及 **结构表单 ↔ 高级 JSON** 双向同步。
    - 内置 Telegram 群组与论坛话题 ID 查询器（只读不抢锁）、代理导入与测速、后台进程启停、开机自启开关以及实时日志面板，仅绑定 `127.0.0.1` 本机访问。
 7. **Windows 双单文件 EXE + 系统托盘 + 开机自启**：
    - `TGLotteryTray.exe`：无黑框静默运行，右下角托盘图标三色指示状态（🟢 实时监听中 / 🔵 窗口外休眠 / 🟠 等待代理或重连），**双击托盘图标或右键点击「打开可视化管理界面 (GUI)」**即可在浏览器打开控制台；亦可查看日志、编辑配置、一键开关开机自启或退出。
@@ -68,8 +68,9 @@ pip install tzdata qrcode pillow pystray pytest pytest-asyncio
 # 3. 启动可视化管理界面
 tg-signer gui
 
-# 4. 运行单元测试
+# 4. 运行后端与前端单元测试
 pytest -q
+node --test tests/frontend/store_and_schemas.test.mjs tests/frontend/controller.test.mjs
 
 # 5. 自行打包双单文件 EXE（需先 pip install pyinstaller）
 python -X utf8 packaging\build_exe.py

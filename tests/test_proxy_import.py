@@ -1,12 +1,13 @@
 import json
 import socket
 import threading
-from click.testing import CliRunner
-import pytest
 
+import pytest
+from click.testing import CliRunner
+
+import tg_signer.proxy_import as proxy_import
 from tg_signer.cli import tg_signer as cli_app
 from tg_signer.core import get_proxy
-import tg_signer.proxy_import as proxy_import
 from tg_signer.proxy_import import (
     clear_proxy_config,
     detect_system_proxy,
@@ -30,7 +31,9 @@ def test_parse_proxy_urls_and_tg_links():
         "username": "alice",
         "password": "s@cret",
     }
-    assert format_proxy_url(p1, mask_password=True) == "socks5://alice:***@127.0.0.1:7890"
+    assert (
+        format_proxy_url(p1, mask_password=True) == "socks5://alice:***@127.0.0.1:7890"
+    )
 
     p2 = parse_proxy_url("tg://socks?server=10.0.0.2&port=1080&user=u1&pass=p1")
     assert p2 == {

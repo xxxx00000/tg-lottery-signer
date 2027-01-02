@@ -1,6 +1,7 @@
 import json
 import logging
 import mimetypes
+import sys
 import threading
 import webbrowser
 from http import HTTPStatus
@@ -14,11 +15,23 @@ from .service import GuiService, get_task_templates, resolve_static_dir
 logger = logging.getLogger("tg-signer")
 
 _ALLOWED_ORIGINS = ("http://127.0.0.1", "http://localhost")
+_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+
+
+_EXPLICIT_MIME_TYPES = {
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+}
 
 
 class _GuiHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # On Windows, SO_REUSEADDR permits two live listeners on the same port.
+    allow_reuse_address = sys.platform != "win32"
 
     def __init__(
         self,
@@ -56,13 +69,20 @@ class _GuiRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _check_host(self) -> bool:
+        host = (self.headers.get("Host") or "").strip().lower()
+        if not host:
+            return True
+        return any(
+            host == base or host.startswith(base + ":") for base in _ALLOWED_HOSTS
+        )
+
     def _check_origin(self) -> bool:
-        origin = (self.headers.get("Origin") or "").strip()
+        origin = (self.headers.get("Origin") or "").strip().lower()
         if not origin:
             return True
         return any(
-            origin == base or origin.startswith(base + ":")
-            for base in _ALLOWED_ORIGINS
+            origin == base or origin.startswith(base + ":") for base in _ALLOWED_ORIGINS
         )
 
     def _read_json_body(self) -> Dict[str, Any]:
@@ -89,13 +109,25 @@ class _GuiRequestHandler(BaseHTTPRequestHandler):
         if not candidate.is_file():
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "文件不存在"})
             return
-        mime, _ = mimetypes.guess_type(str(candidate))
-        content_type = mime or "application/octet-stream"
-        if content_type.startswith("text/") or content_type == "application/javascript":
-            content_type += "; charset=utf-8"
+        suffix = candidate.suffix.lower()
+        if suffix in _EXPLICIT_MIME_TYPES:
+            content_type = _EXPLICIT_MIME_TYPES[suffix]
+        else:
+            mime, _ = mimetypes.guess_type(str(candidate))
+            content_type = mime or "application/octet-stream"
+            if (
+                content_type.startswith("text/")
+                or content_type == "application/javascript"
+            ):
+                content_type += "; charset=utf-8"
         self._send_bytes(HTTPStatus.OK, content_type, candidate.read_bytes())
 
     def do_GET(self) -> None:  # noqa: N802
+        if not self._check_host():
+            self._send_json(
+                HTTPStatus.FORBIDDEN, {"ok": False, "error": "拒绝非法 Host 头"}
+            )
+            return
         parsed = urlparse(self.path)
         path = parsed.path
         qs = parse_qs(parsed.query)
@@ -110,14 +142,20 @@ class _GuiRequestHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/overview":
                 task = (qs.get("task") or [None])[0]
-                self._send_json(HTTPStatus.OK, {"ok": True, "data": svc.get_overview(task)})
+                self._send_json(
+                    HTTPStatus.OK, {"ok": True, "data": svc.get_overview(task)}
+                )
                 return
             if path == "/api/templates":
-                self._send_json(HTTPStatus.OK, {"ok": True, "data": get_task_templates()})
+                self._send_json(
+                    HTTPStatus.OK, {"ok": True, "data": get_task_templates()}
+                )
                 return
             if path == "/api/tasks":
                 kind = (qs.get("kind") or [None])[0]
-                self._send_json(HTTPStatus.OK, {"ok": True, "data": svc.list_tasks(kind)})
+                self._send_json(
+                    HTTPStatus.OK, {"ok": True, "data": svc.list_tasks(kind)}
+                )
                 return
             if path.startswith("/api/tasks/"):
                 parts = [unquote(p) for p in path[len("/api/tasks/") :].split("/") if p]
@@ -154,7 +192,9 @@ class _GuiRequestHandler(BaseHTTPRequestHandler):
                     {"ok": True, "data": svc.fetch_dialogs(limit=limit)},
                 )
                 return
-            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知路径: {path}"})
+            self._send_json(
+                HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知路径: {path}"}
+            )
         except FileNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": str(exc)})
         except ValueError as exc:
@@ -165,7 +205,7 @@ class _GuiRequestHandler(BaseHTTPRequestHandler):
             )
 
     def do_POST(self) -> None:  # noqa: N802
-        if not self._check_origin():
+        if not self._check_host() or not self._check_origin():
             self._send_json(
                 HTTPStatus.FORBIDDEN, {"ok": False, "error": "拒绝非本机来源请求"}
             )
@@ -193,6 +233,12 @@ class _GuiRequestHandler(BaseHTTPRequestHandler):
                         {"ok": True, "data": {"valid": True, "config": normalized}},
                     )
                     return
+                if len(parts) == 3 and parts[2] == "rename":
+                    kind, old_name, _ = parts
+                    new_name = body.get("new_name") or ""
+                    renamed = svc.rename_task(kind, old_name, new_name)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "data": renamed})
+                    return
             if path == "/api/proxy":
                 data = svc.save_proxy(
                     source=body.get("source"),
@@ -203,14 +249,18 @@ class _GuiRequestHandler(BaseHTTPRequestHandler):
                 return
             if path.startswith("/api/autostart/"):
                 action = path[len("/api/autostart/") :].strip("/")
+                raw_pw = body.get("proxy_wait")
+                proxy_wait = 180 if raw_pw is None else max(0, int(raw_pw))
                 data = svc.autostart_action(
                     action,
                     task_name=body.get("task"),
-                    proxy_wait=int(body.get("proxy_wait", 180) or 180),
+                    proxy_wait=proxy_wait,
                 )
                 self._send_json(HTTPStatus.OK, {"ok": True, "data": data})
                 return
-            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知路径: {path}"})
+            self._send_json(
+                HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知路径: {path}"}
+            )
         except FileNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": str(exc)})
         except (ValueError, json.JSONDecodeError) as exc:
@@ -221,7 +271,7 @@ class _GuiRequestHandler(BaseHTTPRequestHandler):
             )
 
     def do_DELETE(self) -> None:  # noqa: N802
-        if not self._check_origin():
+        if not self._check_host() or not self._check_origin():
             self._send_json(
                 HTTPStatus.FORBIDDEN, {"ok": False, "error": "拒绝非本机来源请求"}
             )
@@ -240,7 +290,9 @@ class _GuiRequestHandler(BaseHTTPRequestHandler):
             if path == "/api/proxy":
                 self._send_json(HTTPStatus.OK, {"ok": True, "data": svc.clear_proxy()})
                 return
-            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知路径: {path}"})
+            self._send_json(
+                HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知路径: {path}"}
+            )
         except FileNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": str(exc)})
         except ValueError as exc:
@@ -261,11 +313,13 @@ class LocalGuiServer:
         host: str = "127.0.0.1",
         port: int = 18765,
         static_dir: Optional[Path] = None,
+        allow_port_fallback: bool = True,
     ) -> None:
         self.service = service
         self.host = host
         self.requested_port = port
         self.static_dir = static_dir or resolve_static_dir()
+        self.allow_port_fallback = allow_port_fallback
         self._httpd: Optional[_GuiHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
@@ -282,7 +336,11 @@ class LocalGuiServer:
 
     @property
     def is_running(self) -> bool:
-        return self._httpd is not None and self._thread is not None and self._thread.is_alive()
+        return (
+            self._httpd is not None
+            and self._thread is not None
+            and self._thread.is_alive()
+        )
 
     def start(self) -> str:
         with self._lock:
@@ -296,6 +354,8 @@ class LocalGuiServer:
                     static_dir=self.static_dir,
                 )
             except OSError:
+                if not self.allow_port_fallback:
+                    raise
                 httpd = _GuiHTTPServer(
                     (self.host, 0),
                     _GuiRequestHandler,

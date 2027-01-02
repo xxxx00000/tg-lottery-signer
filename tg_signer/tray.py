@@ -15,10 +15,10 @@ from tg_signer.autostart import (
 )
 
 _STATE_COLORS = {
-    "monitoring": (34, 197, 94, 255),      # 绿色: 实时监听中
-    "sleeping": (14, 165, 233, 255),       # 蓝色: 窗口外休眠中
+    "monitoring": (34, 197, 94, 255),  # 绿色: 实时监听中
+    "sleeping": (14, 165, 233, 255),  # 蓝色: 窗口外休眠中
     "waiting_proxy": (245, 158, 11, 255),  # 橙色: 等待代理就绪
-    "reconnecting": (245, 158, 11, 255),   # 橙色: 异常退避重连
+    "reconnecting": (245, 158, 11, 255),  # 橙色: 异常退避重连
     "warning": (245, 158, 11, 255),
 }
 
@@ -197,13 +197,10 @@ class LotteryTrayController:
         _open_path(self.project_dir / "logs" / "autostart.log")
 
     def _open_config(self, _icon=None, _item=None) -> None:
-        _open_path(
-            self.project_dir
-            / self.workdir
-            / "automations"
-            / self.task_name
-            / "config.json"
-        )
+        from tg_signer.storage.task_store import TaskStore
+
+        store = TaskStore(self.project_dir / self.workdir)
+        _open_path(store.resolve_config_path("automation", self.task_name))
 
     def _open_project_dir(self, _icon=None, _item=None) -> None:
         _open_path(self.project_dir, is_dir=True)
@@ -231,7 +228,9 @@ class LotteryTrayController:
             except Exception:  # noqa: BLE001
                 pass
 
-    def run(self, setup_callback: Optional[Callable[["LotteryTrayController"], None]] = None) -> None:
+    def run(
+        self, setup_callback: Optional[Callable[["LotteryTrayController"], None]] = None
+    ) -> None:
         import pystray
 
         menu = pystray.Menu(

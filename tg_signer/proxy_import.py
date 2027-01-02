@@ -21,9 +21,7 @@ def normalize_proxy_dict(raw: Dict[str, Any]) -> Dict[str, Any]:
     elif scheme == "https":
         scheme = "http"
     if scheme not in _ALLOWED_SCHEMES:
-        raise ValueError(
-            f"不支持的代理协议: {scheme!r}，仅支持 socks5、socks4、http"
-        )
+        raise ValueError(f"不支持的代理协议: {scheme!r}，仅支持 socks5、socks4、http")
 
     hostname = str(raw.get("hostname") or raw.get("host") or "").strip()
     if hostname in _LOCAL_BIND_HOSTS:
@@ -116,8 +114,11 @@ def parse_proxy_url(url: str) -> Dict[str, Any]:
     parsed = parse.urlparse(text)
     if not parsed.hostname:
         raise ValueError(f"无法解析代理主机地址: {url}")
-    if parsed.path not in ("", "/") or parsed.query or parsed.fragment or (
-        parsed.scheme.lower() == "https" and parsed.port is None
+    if (
+        parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+        or (parsed.scheme.lower() == "https" and parsed.port is None)
     ):
         raise ValueError(
             "这看起来是网页或机场订阅链接，不能直接作为代理地址。\n"
@@ -235,7 +236,9 @@ def parse_proxy_json(text: str) -> Dict[str, Any]:
                 {"scheme": scheme, "hostname": host, "port": port}
             )
 
-    raise ValueError("无法从 JSON 文件识别代理入站配置 (支持 proxy.json / v2rayN / Sing-box / Xray)")
+    raise ValueError(
+        "无法从 JSON 文件识别代理入站配置 (支持 proxy.json / v2rayN / Sing-box / Xray)"
+    )
 
 
 def parse_env_or_text(text: str) -> Dict[str, Any]:
@@ -245,7 +248,9 @@ def parse_env_or_text(text: str) -> Dict[str, Any]:
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
-        if "=" in line and not line.lower().startswith(("tg://", "http://", "https://")):
+        if "=" in line and not line.lower().startswith(
+            ("tg://", "http://", "https://")
+        ):
             key, val = line.split("=", 1)
             key = key.strip()
             val = val.strip().strip('"').strip("'")
@@ -290,9 +295,7 @@ def parse_proxy_source(source: Union[str, Path]) -> Dict[str, Any]:
     if re.match(r"^[^/\s:]+:\d{1,5}$", text):
         return parse_proxy_url(text)
 
-    raise ValueError(
-        f"既不是有效的代理 URL，也不是存在的文件路径: {source}"
-    )
+    raise ValueError(f"既不是有效的代理 URL，也不是存在的文件路径: {source}")
 
 
 def _parse_proxy_file(path: Path) -> Dict[str, Any]:
@@ -344,7 +347,10 @@ def _probe_socks5_handshake(
     sock.sendall(greeting)
     resp = _recv_exact(sock, 2)
     if len(resp) < 2 or resp[0] != 0x05:
-        return False, "目标端口未响应有效的 SOCKS5 协议握手（可能是 HTTP 代理或非代理端口）"
+        return (
+            False,
+            "目标端口未响应有效的 SOCKS5 协议握手（可能是 HTTP 代理或非代理端口）",
+        )
 
     method = resp[1]
     if method == 0x00:

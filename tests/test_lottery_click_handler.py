@@ -100,9 +100,7 @@ def make_event(message):
 
 @pytest.mark.asyncio
 async def test_click_inline_button_photo_caption_success(tmp_path):
-    client = FakeCallbackClient(
-        ["✅ 成功参与本期抽奖！中奖后在机器人私聊发放兑换码。"]
-    )
+    client = FakeCallbackClient(["✅ 成功参与本期抽奖！中奖后在机器人私聊发放兑换码。"])
     ctx = make_ctx(tmp_path, client)
     msg = make_lottery_message()
     res = await click_inline_button(
@@ -238,12 +236,15 @@ def test_message_thread_id_filtering(tmp_path):
     msg_topic_99 = make_lottery_message(message_thread_id=99)
 
     trig = MessageTriggerConfig(
-        type="message", params={"chat_id": -1001111111111, "message_thread_ids": [88, 77]}
+        type="message",
+        params={"chat_id": -1001111111111, "message_thread_ids": [88, 77]},
     )
     assert worker._match_message_trigger(trig, msg_topic_88)
     assert not worker._match_message_trigger(trig, msg_topic_99)
 
-    flt = FilterConfig(message_thread_id=88, text_rule="contains", text_value="活动 #74")
+    flt = FilterConfig(
+        message_thread_id=88, text_rule="contains", text_value="活动 #74"
+    )
     assert worker._match_filter(flt, msg_topic_88)
     assert not worker._match_filter(flt, msg_topic_99)
 
@@ -322,13 +323,13 @@ def test_ensure_message_handlers_reregisters_after_clear(tmp_path):
 async def test_example_lottery_config_matches_bot_message(tmp_path, monkeypatch):
     import json
     from pathlib import Path
+
     from pyrogram.types import User
+
     import tg_signer.automation.engine as engine
     from tg_signer.automation.handlers import register_builtin_handlers
 
-    cfg_path = (
-        Path(__file__).resolve().parent.parent / "lottery_config.example.json"
-    )
+    cfg_path = Path(__file__).resolve().parent.parent / "lottery_config.example.json"
     payload = json.loads(cfg_path.read_text(encoding="utf-8"))
     cfg, _ = AutomationConfig.load(payload)
 
@@ -358,9 +359,7 @@ async def test_example_lottery_config_matches_bot_message(tmp_path, monkeypatch)
         message_thread_id=1001,
         caption="示例活动通知\n编号 #135 · 点击下方按钮参与",
     )
-    msg1.from_user = User(
-        id=999000111, username="example_bot", first_name="示例机器人"
-    )
+    msg1.from_user = User(id=999000111, username="example_bot", first_name="示例机器人")
 
     msg2 = make_lottery_message(
         chat_id=-1002222222222,
@@ -410,7 +409,9 @@ async def test_click_inline_button_concurrent_cross_group_dedup(tmp_path):
             self.outcomes = list(outcomes)
             self.calls = []
 
-        async def request_callback_answer(self, chat_id, message_id, callback_data, timeout=10.0):
+        async def request_callback_answer(
+            self, chat_id, message_id, callback_data, timeout=10.0
+        ):
             await asyncio.sleep(0.05)
             self.calls.append((chat_id, message_id))
             return SimpleNamespace(message=self.outcomes.pop(0), url="", alert=False)

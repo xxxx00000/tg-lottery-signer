@@ -6,6 +6,7 @@ import click
 from click import Group
 
 from tg_signer.automation import UserAutomation
+from tg_signer.storage.task_store import TaskStore
 
 from .signer import from_folder_option, run_worker, tg_signer
 
@@ -45,7 +46,8 @@ tg_automation: Group
 @tg_automation.command(name="list", help="列出已有配置")
 @click.pass_obj
 def list_(obj):
-    return UserAutomation(workdir=obj["workdir"]).list_()
+    for item in TaskStore(obj["workdir"]).list("automation"):
+        click.echo(item["name"])
 
 
 @tg_automation.command(help="根据配置运行自动化")
@@ -87,9 +89,8 @@ def reconfig(obj, task_name):
 @click.argument("task_name", nargs=1, default="my_automation")
 @click.pass_obj
 def validate(obj, task_name):
-    automation = get_automation(task_name, obj)
     try:
-        automation.load_config()
+        TaskStore(obj["workdir"]).load("automation", task_name, create_if_missing=False)
     except Exception as exc:  # noqa: BLE001
         raise click.ClickException(str(exc))
     click.echo("配置校验通过")
@@ -104,8 +105,10 @@ def validate(obj, task_name):
 )
 @click.pass_obj
 def export(obj, task_name: str, file: str = None):
-    automation = get_automation(task_name, obj)
-    data = automation.export()
+    try:
+        data = TaskStore(obj["workdir"]).export_text("automation", task_name)
+    except Exception as exc:  # noqa: BLE001
+        raise click.ClickException(str(exc))
     if not file:
         click.echo(data)
     else:
@@ -123,11 +126,13 @@ def export(obj, task_name: str, file: str = None):
 )
 @click.pass_obj
 def import_(obj, task_name: str, file: str = None):
-    automation = get_automation(task_name, obj)
     if not file:
         stdin_text = click.get_text_stream("stdin")
         data = stdin_text.read()
     else:
         with click.open_file(file, "r", encoding="utf-8") as fp:
             data = fp.read()
-    automation.import_(data)
+    try:
+        TaskStore(obj["workdir"]).import_text("automation", task_name, data)
+    except Exception as exc:  # noqa: BLE001
+        raise click.ClickException(str(exc))

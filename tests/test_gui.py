@@ -92,19 +92,47 @@ def test_gui_http_server_endpoints_and_origin_protection(tmp_path):
     server = LocalGuiServer(svc, host="127.0.0.1", port=0)
     url = server.start()
     try:
-        # 静态首页可访问，包含浅/深双主题切换且无 UI 装饰 Emoji
+        # 静态首页与 4 套模块化主题/核心状态层资源可访问，含浅/深双主题、无内联 onclick、无 UI 装饰 Emoji
         with urllib.request.urlopen(url, timeout=5) as resp:
             assert resp.status == 200
             html = resp.read().decode("utf-8")
             assert "TG Signer" in html
             assert 'localStorage.getItem("app-theme")' in html
-            assert '[data-theme="light"]' in html
-            assert '[data-theme="dark"]' in html
-            assert "applyTheme('light')" in html
-            assert "applyTheme('dark')" in html
-            assert "applyTheme('system')" in html
-            for emoji in ("✅", "❌", "⚠️", "✨", "📊", "⚙️", "🎁", "🎟"):
-                assert emoji not in html
+            assert 'localStorage.getItem("app-ui-style")' in html
+            assert 'type="module"' in html
+            assert "skip-link" in html
+            assert "onclick=" not in html
+
+        for style_id in ("apple", "material3", "nothing", "spatial"):
+            with urllib.request.urlopen(
+                url + f"static/styles/themes/{style_id}.css", timeout=5
+            ) as resp:
+                assert resp.status == 200
+                assert "text/css" in resp.headers.get("Content-Type", "")
+                css = resp.read().decode("utf-8")
+                assert f'[data-style="{style_id}"][data-theme="light"]' in css
+                assert f'[data-style="{style_id}"][data-theme="dark"]' in css
+
+        for js_rel in (
+            "static/js/core/preferences.js",
+            "static/js/core/api.js",
+            "static/js/core/store.js",
+            "static/js/core/controller.js",
+            "static/js/ui/shell.js",
+            "static/js/ui/switchers.js",
+            "static/js/ui/feedback.js",
+            "static/js/main.js",
+        ):
+            with urllib.request.urlopen(url + js_rel, timeout=5) as resp:
+                assert resp.status == 200
+                assert "javascript" in resp.headers.get("Content-Type", "")
+                js_src = resp.read().decode("utf-8")
+                assert "onclick=" not in js_src
+                for emoji in ("✅", "❌", "⚠️", "✨", "📊", "⚙️", "🎁", "🎟"):
+                    assert emoji not in js_src
+
+        for emoji in ("✅", "❌", "⚠️", "✨", "📊", "⚙️", "🎁", "🎟"):
+            assert emoji not in html
 
         # 模板与总览
         code, tpl_res = _http_json(url + "api/templates")
@@ -178,3 +206,63 @@ def test_gui_cli_help():
     assert res.exit_code == 0, res.output
     assert "--port" in res.output
     assert "--no-browser" in res.output
+
+
+def test_gui_server_host_guard_rename_and_strict_port(tmp_path):
+    svc = GuiService(project_dir=tmp_path, workdir=".signer", session_dir=".")
+    tpl = get_task_templates()["basic_monitor"]["config"]
+    svc.save_task("monitor", "old_name", tpl)
+
+    server = LocalGuiServer(svc, host="127.0.0.1", port=0)
+    url = server.start()
+    try:
+        # Host header DNS rebinding protection
+        code, bad_host = _http_json(
+            url + "api/overview", headers={"Host": "evil.example.com"}
+        )
+        assert code == 403 and bad_host["ok"] is False
+
+        # Rename endpoint
+        code, ren_res = _http_json(
+            url + "api/tasks/monitor/old_name/rename",
+            method="POST",
+            body={"new_name": "new_name"},
+        )
+        assert code == 200 and ren_res["data"]["name"] == "new_name"
+        assert svc.list_tasks("monitor")[0]["name"] == "new_name"
+
+        # Strict port mode fails loudly when port is occupied
+        strict = LocalGuiServer(
+            svc, host="127.0.0.1", port=server.port, allow_port_fallback=False
+        )
+        try:
+            with pytest.raises(OSError):
+                strict.start()
+        finally:
+            strict.stop()
+    finally:
+        server.stop()
+
+
+def test_gui_autostart_preserves_zero_proxy_wait(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_action(action, *, task_name=None, proxy_wait=180):
+        seen["action"] = action
+        seen["proxy_wait"] = proxy_wait
+        return {"task": task_name, "proxy_wait": proxy_wait}
+
+    svc = GuiService(project_dir=tmp_path, workdir=".signer", session_dir=".")
+    monkeypatch.setattr(svc, "autostart_action", fake_action)
+    server = LocalGuiServer(svc, host="127.0.0.1", port=0)
+    url = server.start()
+    try:
+        code, res = _http_json(
+            url + "api/autostart/start",
+            method="POST",
+            body={"task": "demo", "proxy_wait": 0},
+        )
+        assert code == 200 and res["ok"] is True
+        assert seen == {"action": "start", "proxy_wait": 0}
+    finally:
+        server.stop()

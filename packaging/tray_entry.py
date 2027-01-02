@@ -7,6 +7,5 @@ os.environ.setdefault("PYTHONUTF8", "1")
 
 from tg_signer.autostart import main  # noqa: E402
 
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

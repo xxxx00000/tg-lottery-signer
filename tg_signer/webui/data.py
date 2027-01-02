@@ -1,12 +1,13 @@
 import json
 import os
-from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple
 
+from tg_signer.common.log_reader import tail_file as _tail_file
 from tg_signer.config import BaseJSONConfig, MonitorConfig, SignConfigV3
 from tg_signer.sign_record_store import SignRecordStore
+from tg_signer.storage.task_store import validate_task_name
 
 ConfigKind = Literal["signer", "monitor"]
 
@@ -58,7 +59,7 @@ def _config_root(kind: ConfigKind, workdir: Optional[Path | str]) -> Path:
 
 
 def _config_path(kind: ConfigKind, name: str, workdir: Optional[Path | str]) -> Path:
-    return _config_root(kind, workdir) / name / "config.json"
+    return _config_root(kind, workdir) / validate_task_name(name) / "config.json"
 
 
 def list_task_names(
@@ -225,36 +226,7 @@ def load_sign_records(workdir: Optional[Path | str] = None) -> List[SignRecord]:
 
 
 def tail_file(path: Path, limit: int = 200) -> List[str]:
-    if not path.is_file():
-        return []
-    if limit <= 0:
-        return []
-
-    buffer: deque[str] = deque()
-    chunk_size = 8192
-
-    # Read from the end in chunks to avoid loading large files entirely.
-    with open(path, "rb") as fp:
-        fp.seek(0, os.SEEK_END)
-        position = fp.tell()
-        leftover = b""
-        while position > 0 and len(buffer) < limit:
-            read_size = min(chunk_size, position)
-            position -= read_size
-            fp.seek(position)
-            chunk = fp.read(read_size)
-            data = chunk + leftover
-            lines = data.split(b"\n")
-            leftover = lines[0]
-            for line in reversed(lines[1:]):
-                buffer.appendleft(line.decode("utf-8", errors="ignore").rstrip("\r"))
-                if len(buffer) >= limit:
-                    break
-
-        if len(buffer) < limit and leftover:
-            buffer.appendleft(leftover.decode("utf-8", errors="ignore").rstrip("\r"))
-
-    return list(buffer)
+    return _tail_file(path, limit=limit)
 
 
 def list_log_files(log_dir: Optional[Path | str] = None) -> List[Path]:

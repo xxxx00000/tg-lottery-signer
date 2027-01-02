@@ -1,4 +1,3 @@
-from pathlib import Path
 from click.testing import CliRunner
 
 from tg_signer import autostart
@@ -76,7 +75,9 @@ def test_windows_registry_enable_query_disable(monkeypatch):
     monkeypatch.setattr(autostart, "_get_winreg", lambda: fake_reg)
 
     assert autostart.get_windows_autostart_command("MyTest") is None
-    autostart.enable_windows_autostart('"C:\\py\\pythonw.exe" -m tg_signer.autostart', name="MyTest")
+    autostart.enable_windows_autostart(
+        '"C:\\py\\pythonw.exe" -m tg_signer.autostart', name="MyTest"
+    )
     assert (
         autostart.get_windows_autostart_command("MyTest")
         == '"C:\\py\\pythonw.exe" -m tg_signer.autostart'
@@ -104,9 +105,7 @@ def test_wait_for_proxy_ready(tmp_path, monkeypatch):
 
     monkeypatch.setattr(autostart, "test_proxy_connection", fake_test_conn)
     assert (
-        autostart.wait_for_proxy_ready(
-            tmp_path, timeout_seconds=5, poll_interval=0.01
-        )
+        autostart.wait_for_proxy_ready(tmp_path, timeout_seconds=5, poll_interval=0.01)
         is True
     )
     assert attempts["count"] == 3
@@ -117,9 +116,7 @@ def test_wait_for_proxy_ready(tmp_path, monkeypatch):
         lambda proxy, timeout=2.0: (False, 1.0, "refused"),
     )
     assert (
-        autostart.wait_for_proxy_ready(
-            tmp_path, timeout_seconds=0, poll_interval=0.01
-        )
+        autostart.wait_for_proxy_ready(tmp_path, timeout_seconds=0, poll_interval=0.01)
         is False
     )
 
@@ -297,7 +294,9 @@ def test_cli_autostart_commands(tmp_path, monkeypatch):
     assert "已开启开机自启" in res_en.output
     assert "尚未" in res_en.output  # 提醒尚未登录
 
-    monkeypatch.setattr("tg_signer.cli.signer.read_running_pid", lambda wd, task_name: 9999)
+    monkeypatch.setattr(
+        "tg_signer.cli.signer.read_running_pid", lambda wd, task_name: 9999
+    )
     res_st = runner.invoke(
         cli_app,
         ["-w", str(workdir), "autostart", "status", "--task", "lottery"],
@@ -318,7 +317,9 @@ def test_cli_autostart_commands(tmp_path, monkeypatch):
     assert "已关闭开机自启" in res_dis.output
     assert "PID=9999" in res_dis.output
 
-    monkeypatch.setattr("tg_signer.cli.signer.read_running_pid", lambda wd, task_name: None)
+    monkeypatch.setattr(
+        "tg_signer.cli.signer.read_running_pid", lambda wd, task_name: None
+    )
     monkeypatch.setattr(
         "tg_signer.cli.signer.start_background_process",
         lambda **kwargs: 5566,

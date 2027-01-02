@@ -70,7 +70,9 @@ def cmd_import_proxy(args: List[str]) -> int:
     print("支持格式:")
     print("  1. 直接回车: 自动检测 Windows 系统代理 / 环境变量")
     print("  2. 拖入本地 Clash (.yaml/.yml) / v2rayN / Sing-box (.json) / .env 文件")
-    print("  3. 粘贴本地代理端口: socks5://127.0.0.1:7890 / 127.0.0.1:7890 / tg://socks?...")
+    print(
+        "  3. 粘贴本地代理端口: socks5://127.0.0.1:7890 / 127.0.0.1:7890 / tg://socks?..."
+    )
     print("  4. 输入 clear: 清除已保存的代理（适合已开 TUN/虚拟网卡模式直连）")
     print("  注意: 机场订阅链接 (https://...) 不是代理地址，请填本地代理软件监听端口")
     print()
@@ -95,9 +97,8 @@ def cmd_list_groups(_args: List[str]) -> int:
     print()
 
     account = os.environ.get("TG_ACCOUNT", "my_account")
-    has_completed_login = (
-        Path(f"{account}.session_string").is_file()
-        or bool(os.environ.get("TG_SESSION_STRING"))
+    has_completed_login = Path(f"{account}.session_string").is_file() or bool(
+        os.environ.get("TG_SESSION_STRING")
     )
     login_args = ["login", "-n", "50"]
     if not has_completed_login:
@@ -116,8 +117,12 @@ def cmd_list_groups(_args: List[str]) -> int:
     if rc != 0:
         print()
         print("登录或获取对话失败！常见原因:")
-        print("  - 如果你开了 TUN 模式无需代理，请先运行 import_proxy.bat 输入 clear 清除错误代理")
-        print("  - 如果使用系统代理/本地端口，请先运行 import_proxy.bat 导入正确的本地端口 (如 127.0.0.1:7890)")
+        print(
+            "  - 如果你开了 TUN 模式无需代理，请先运行 import_proxy.bat 输入 clear 清除错误代理"
+        )
+        print(
+            "  - 如果使用系统代理/本地端口，请先运行 import_proxy.bat 导入正确的本地端口 (如 127.0.0.1:7890)"
+        )
         return rc
 
     print()
@@ -181,12 +186,16 @@ def cmd_autostart(_args: List[str]) -> int:
         print()
         if choice == "1":
             if _run_cli(["automation", "validate", "lottery"]) != 0:
-                print("配置校验失败，请先检查 .signer\\automations\\lottery\\config.json")
+                print(
+                    "配置校验失败，请先检查 .signer\\automations\\lottery\\config.json"
+                )
             else:
                 _run_cli(["autostart", "enable", "--task", "lottery"])
                 print()
                 try:
-                    run_now = input("是否现在就立即在后台启动一次？[Y/n]: ").strip().lower()
+                    run_now = (
+                        input("是否现在就立即在后台启动一次？[Y/n]: ").strip().lower()
+                    )
                 except EOFError:
                     run_now = "n"
                 if run_now != "n":
@@ -260,7 +269,9 @@ def main(argv: List[str] | None = None) -> int:
     if not args:
         if getattr(sys, "frozen", False):
             return cmd_main_menu([])
-        print("Usage: python -m tg_signer.win_menu <menu|gui|import-proxy|list-groups|start-lottery|autostart>")
+        print(
+            "Usage: python -m tg_signer.win_menu <menu|gui|import-proxy|list-groups|start-lottery|autostart>"
+        )
         return 1
 
     cmd = args[0]

@@ -21,9 +21,7 @@ from typing import (
     TypeVar,
     Union,
 )
-from urllib import parse
 
-import httpx
 from croniter import CroniterBadCronError, croniter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pyrogram import Client as BaseClient
@@ -67,6 +65,17 @@ from tg_signer.config import (
 
 from ._kurigram import SafeGetForumTopics
 from .ai_tools import AITools, OpenAIConfigManager
+from .client.manager import get_or_create_loop_lock, rate_limited_api_call
+from .common.atomic_io import atomic_write_json
+from .integrations.forwarders import (
+    http_api_callback as _http_api_callback,
+)
+from .integrations.forwarders import (
+    log_background_task_error as _log_background_task_error,
+)
+from .integrations.forwarders import (
+    udp_forward as _udp_forward,
+)
 from .notification.server_chan import sc_send
 from .proxy_import import load_proxy_config, parse_proxy_url
 from .sign_record_store import SignRecordStore
@@ -76,7 +85,6 @@ from .utils import get_timezone as _get_timezone
 logger = logging.getLogger("tg-signer")
 
 DICE_EMOJIS = ("🎲", "🎯", "🏀", "⚽", "🎳", "🎰")
-_PROXY_DEFAULT_PORTS = {"socks4": 1080, "socks5": 1080, "http": 8080}
 
 Session.START_TIMEOUT = 5  # 原始超时时间为2秒，但一些代理访问会超时，所以这里调大一点
 
@@ -258,10 +266,7 @@ class Client(SafeGetForumTopics, BaseClient):
             )
 
     async def __aenter__(self):
-        lock = _CLIENT_ASYNC_LOCKS.get(self.key)
-        if lock is None:
-            lock = asyncio.Lock()
-            _CLIENT_ASYNC_LOCKS[self.key] = lock
+        lock = get_or_create_loop_lock(_CLIENT_ASYNC_LOCKS, self.key)
         async with lock:
             _CLIENT_REFS[self.key] += 1
             if _CLIENT_REFS[self.key] == 1:
@@ -304,7 +309,9 @@ class Client(SafeGetForumTopics, BaseClient):
                     print_to_user("\n" + "=" * 48)
                     print_to_user("  Telegram 扫码登录（免验证码）")
                     print_to_user("  手机打开 Telegram -> 设置 -> 设备 -> 链接桌面设备")
-                    print_to_user("  扫描下方终端二维码，或扫描自动打开的图片 logs/login_qr.png")
+                    print_to_user(
+                        "  扫描下方终端二维码，或扫描自动打开的图片 logs/login_qr.png"
+                    )
                     print_to_user("=" * 48)
 
                     qr.clear()
@@ -362,9 +369,7 @@ class Client(SafeGetForumTopics, BaseClient):
         raise ValueError("QR login finished without a signed-in user")
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
-        lock = _CLIENT_ASYNC_LOCKS.get(self.key)
-        if lock is None:
-            return
+        lock = get_or_create_loop_lock(_CLIENT_ASYNC_LOCKS, self.key)
         async with lock:
             _CLIENT_REFS[self.key] -= 1
             if _CLIENT_REFS[self.key] == 0:
@@ -445,7 +450,7 @@ def get_client(
     in_memory: bool = False,
     **kwargs,
 ) -> Client:
-    proxy = proxy or get_proxy()
+    proxy = proxy or get_proxy(workdir=workdir)
     api_id, api_hash = get_api_config()
     key = str(pathlib.Path(workdir).joinpath(name).resolve())
     if key in _CLIENT_INSTANCES:
@@ -591,47 +596,25 @@ class BaseUserWorker(Generic[ConfigT]):
         retry_on_floodwait: bool = True,
     ) -> ApiCallResultT:
         key = self.app.key
-        lock = _API_ASYNC_LOCKS.get(key)
-        if lock is None:
-            lock = asyncio.Lock()
-            _API_ASYNC_LOCKS[key] = lock
-
-        retries_left = _API_MAX_FLOODWAIT_RETRIES
-        while True:
-            async with lock:
-                loop = asyncio.get_running_loop()
-                last_called_at = _API_LAST_CALL_AT.get(key)
-                if last_called_at is not None:
-                    wait_for = _API_MIN_INTERVAL_SECONDS - (
-                        loop.time() - last_called_at
-                    )
-                    if wait_for > 0:
-                        await asyncio.sleep(wait_for)
-                try:
-                    result = await call()
-                    _API_LAST_CALL_AT[key] = loop.time()
-                    return result
-                except errors.FloodWait as e:
-                    _API_LAST_CALL_AT[key] = loop.time()
-                    if not retry_on_floodwait or retries_left <= 0:
-                        raise
-                    retries_left -= 1
-                    wait_seconds = (
-                        max(float(getattr(e, "value", 0) or 0), 0)
-                        + _API_FLOODWAIT_PADDING_SECONDS
-                    )
-                    self.log(
-                        f"{operation} 触发 FloodWait，等待 {wait_seconds:.1f}s 后重试（剩余重试 {retries_left} 次）",
-                        level="WARNING",
-                    )
-                    await asyncio.sleep(wait_seconds)
+        lock = get_or_create_loop_lock(_API_ASYNC_LOCKS, key)
+        return await rate_limited_api_call(
+            operation=operation,
+            call=call,
+            lock=lock,
+            last_call_map=_API_LAST_CALL_AT,
+            key=key,
+            min_interval_seconds=_API_MIN_INTERVAL_SECONDS,
+            floodwait_padding_seconds=_API_FLOODWAIT_PADDING_SECONDS,
+            max_floodwait_retries=_API_MAX_FLOODWAIT_RETRIES,
+            retry_on_floodwait=retry_on_floodwait,
+            log_fn=lambda msg, lvl: self.log(msg, level=lvl),
+        )
 
     def ask_for_config(self):
         raise NotImplementedError
 
     def write_config(self, config: BaseJSONConfig):
-        with open(self.config_file, "w", encoding="utf-8") as fp:
-            json.dump(config.to_jsonable(), fp, ensure_ascii=False)
+        atomic_write_json(self.config_file, config.to_jsonable(), indent=2)
 
     def reconfig(self):
         config = self.ask_for_config()
@@ -703,24 +686,24 @@ class BaseUserWorker(Generic[ConfigT]):
         self.log("开始登录...")
         app = self.app
         key = app.key
-        lock = _LOGIN_ASYNC_LOCKS.get(key)
-        if lock is None:
-            lock = asyncio.Lock()
-            _LOGIN_ASYNC_LOCKS[key] = lock
-
+        lock = get_or_create_loop_lock(_LOGIN_ASYNC_LOCKS, key)
         async with lock:
             me = _LOGIN_USERS.get(key)
             if me is None:
                 app._use_qr = bool(use_qr)
                 try:
                     async with app:
-                        me = await self._call_telegram_api("users.GetFullUser", app.get_me)
+                        me = await self._call_telegram_api(
+                            "users.GetFullUser", app.get_me
+                        )
 
                         async def load_latest_chats():
                             selected_folder = None
                             if folder is None:
                                 chats = []
-                                async for dialog in app.get_dialogs(limit=num_of_dialogs):
+                                async for dialog in app.get_dialogs(
+                                    limit=num_of_dialogs
+                                ):
                                     chats.append(dialog.chat)
                             else:
                                 folders = await app.get_folders()
@@ -1339,14 +1322,12 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
                 return False
             return True
 
+        self.log(f"为以下Chat添加消息回调处理函数：{chat_ids}")
+        self.app.add_handler(MessageHandler(self.on_message, filters.chat(chat_ids)))
+        self.app.add_handler(
+            EditedMessageHandler(self.on_edited_message, filters.chat(chat_ids))
+        )
         while True:
-            self.log(f"为以下Chat添加消息回调处理函数：{chat_ids}")
-            self.app.add_handler(
-                MessageHandler(self.on_message, filters.chat(chat_ids))
-            )
-            self.app.add_handler(
-                EditedMessageHandler(self.on_edited_message, filters.chat(chat_ids))
-            )
             try:
                 async with self.app:
                     now = get_now()
@@ -1429,15 +1410,27 @@ class UserSigner(BaseUserWorker[SignConfigV3]):
         self.context.chat_messages[route_key][message.id] = message
 
     async def on_message(self, client: Client, message: Message):
-        self.log(
-            f"收到来自「{message.from_user.username or message.from_user.id}」的消息: {readable_message(message)}"
+        sender = (
+            (message.from_user.username or message.from_user.id)
+            if getattr(message, "from_user", None) is not None
+            else (
+                getattr(message.chat, "title", None)
+                or getattr(message.chat, "id", "unknown")
+            )
         )
+        self.log(f"收到来自「{sender}」的消息: {readable_message(message)}")
         await self._on_message(client, message)
 
     async def on_edited_message(self, client, message: Message):
-        self.log(
-            f"收到来自「{message.from_user.username or message.from_user.id}」对消息的更新，消息: {readable_message(message)}"
+        sender = (
+            (message.from_user.username or message.from_user.id)
+            if getattr(message, "from_user", None) is not None
+            else (
+                getattr(message.chat, "title", None)
+                or getattr(message.chat, "id", "unknown")
+            )
         )
+        self.log(f"收到来自「{sender}」对消息的更新，消息: {readable_message(message)}")
         # 避免更新正在处理的消息，等待处理完成
         while (
             self.context.waiting_message
@@ -1868,28 +1861,11 @@ class UserMonitor(BaseUserWorker[MonitorConfig]):
 
     @classmethod
     async def udp_forward(cls, f: UDPForward, message: Message):
-        data = str(message).encode("utf-8")
-        loop = asyncio.get_running_loop()
-        transport, protocol = await loop.create_datagram_endpoint(
-            lambda: _UDPProtocol(), remote_addr=(f.host, f.port)
-        )
-        try:
-            transport.sendto(data)
-        finally:
-            transport.close()
+        await _udp_forward(f, message)
 
     @classmethod
     async def http_api_callback(cls, f: HttpCallback, message: Message):
-        headers = f.headers or {}
-        headers.update({"Content-Type": "application/json"})
-        content = str(message).encode("utf-8")
-        async with httpx.AsyncClient() as client:
-            await client.post(
-                str(f.url),
-                content=content,
-                headers=headers,
-                timeout=10,
-            )
+        await _http_api_callback(f, message)
 
     async def forward_to_external(self, match_cfg: MatchConfig, message: Message):
         if not match_cfg.external_forwards:
@@ -1897,18 +1873,14 @@ class UserMonitor(BaseUserWorker[MonitorConfig]):
         for forward in match_cfg.external_forwards:
             self.log(f"转发消息至{forward}")
             if isinstance(forward, UDPForward):
-                asyncio.create_task(
-                    self.udp_forward(
-                        forward,
-                        message,
-                    )
+                task = asyncio.create_task(self.udp_forward(forward, message))
+                task.add_done_callback(
+                    lambda t: _log_background_task_error(t, "udp_forward")
                 )
             elif isinstance(forward, HttpCallback):
-                asyncio.create_task(
-                    self.http_api_callback(
-                        forward,
-                        message,
-                    )
+                task = asyncio.create_task(self.http_api_callback(forward, message))
+                task.add_done_callback(
+                    lambda t: _log_background_task_error(t, "http_api_callback")
                 )
 
     async def on_message(self, client, message: Message):

@@ -1,0 +1,201 @@
+/* Theme 1: Apple macOS Desktop HIG & Liquid Glass (Light & Dark) */
+
+:root[data-style="apple"],
+:root:not([data-style]) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 150ms;
+  --dur-normal: 320ms;
+
+  --rail-width: 224px;
+  --rail-collapsed: 64px;
+  --topbar-height: 52px;
+  --chrome-blur: blur(24px) saturate(180%);
+}
+
+:root[data-style="apple"][data-theme="light"],
+:root:not([data-style])[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #f2f2f7;
+  --bg-surface: #ffffff;
+  --bg-subtle: rgba(120, 120, 128, 0.11);
+  --bg-hover: rgba(120, 120, 128, 0.18);
+  --bg-code: #f5f5fa;
+  --bg-elevated: #f2f2f7;
+
+  --border-subtle: rgba(60, 60, 67, 0.14);
+  --border-strong: rgba(60, 60, 67, 0.24);
+  --border-input: rgba(60, 60, 67, 0.58);
+
+  --text-primary: #000000;
+  --text-secondary: rgba(60, 60, 67, 0.80);
+  --text-muted: rgba(60, 60, 67, 0.77);
+
+  --accent: #0071ec;
+  --accent-hover: #0060cc;
+  --accent-text: #ffffff;
+  --accent-fg: #0062ce;
+  --accent-soft: rgba(0, 122, 255, 0.12);
+  --accent-soft-fg: #0054b4;
+  --accent-ring: rgba(0, 122, 255, 0.30);
+
+  --status-ok: #1b6d31;
+  --status-ok-dot: #34c759;
+  --status-ok-soft: rgba(52, 199, 89, 0.14);
+
+  --status-sleep: #3b4b73;
+  --status-sleep-dot: #5856d6;
+  --status-sleep-soft: rgba(88, 86, 214, 0.12);
+
+  --status-warn: #8a5100;
+  --status-warn-dot: #ff9500;
+  --status-warn-soft: rgba(255, 149, 0, 0.15);
+
+  --status-danger: #c62822;
+  --status-danger-dot: #ff3b30;
+  --status-danger-soft: rgba(255, 59, 48, 0.12);
+  --status-danger-border: rgba(222, 51, 42, 0.38);
+
+  --glass-bg: rgba(246, 246, 250, 0.72);
+  --glass-sidebar-bg: rgba(242, 242, 247, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.65);
+  --glass-highlight: rgba(255, 255, 255, 0.78);
+
+  --toast-bg: rgba(255, 255, 255, 0.88);
+  --toast-fg: #000000;
+
+  --shadow-card: 0 0 0 0.5px rgba(60, 60, 67, 0.12), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-card-hover: 0 0 0 0.5px rgba(60, 60, 67, 0.18), 0 3px 10px rgba(0, 0, 0, 0.06);
+  --shadow-pop: 0 0 0 0.5px rgba(0, 0, 0, 0.10), 0 16px 38px rgba(0, 0, 0, 0.16);
+}
+
+:root[data-style="apple"][data-theme="dark"],
+:root:not([data-style])[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #000000;
+  --bg-surface: #1c1c1e;
+  --bg-subtle: rgba(120, 120, 128, 0.24);
+  --bg-hover: rgba(120, 120, 128, 0.36);
+  --bg-code: #141416;
+  --bg-elevated: #1c1c1e;
+
+  --border-subtle: rgba(84, 84, 88, 0.52);
+  --border-strong: rgba(142, 142, 147, 0.42);
+  --border-input: rgba(174, 174, 178, 0.52);
+
+  --text-primary: #ffffff;
+  --text-secondary: rgba(235, 235, 245, 0.72);
+  --text-muted: rgba(235, 235, 245, 0.64);
+
+  --accent: #0974df;
+  --accent-hover: #0a84ff;
+  --accent-text: #ffffff;
+  --accent-fg: #54a9ff;
+  --accent-soft: rgba(10, 132, 255, 0.22);
+  --accent-soft-fg: #82c1ff;
+  --accent-ring: rgba(10, 132, 255, 0.38);
+
+  --status-ok: #5ee27d;
+  --status-ok-dot: #30d158;
+  --status-ok-soft: rgba(48, 209, 88, 0.18);
+
+  --status-sleep: #a5a8ff;
+  --status-sleep-dot: #5e5ce6;
+  --status-sleep-soft: rgba(94, 92, 230, 0.22);
+
+  --status-warn: #ffc061;
+  --status-warn-dot: #ff9f0a;
+  --status-warn-soft: rgba(255, 159, 10, 0.20);
+
+  --status-danger: #ff7a72;
+  --status-danger-dot: #ff453a;
+  --status-danger-soft: rgba(255, 69, 58, 0.20);
+  --status-danger-border: rgba(255, 105, 97, 0.46);
+
+  --glass-bg: rgba(28, 28, 30, 0.72);
+  --glass-sidebar-bg: rgba(22, 22, 24, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-highlight: rgba(255, 255, 255, 0.12);
+
+  --toast-bg: rgba(44, 44, 46, 0.90);
+  --toast-fg: #ffffff;
+
+  --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+  --shadow-card-hover: 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+  --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 20px 46px rgba(0, 0, 0, 0.65);
+}
+
+/* Liquid Glass applied strictly to the functional floating layer (sidebar, toolbar, modal, toast) */
+:root[data-style="apple"] .apple-sidebar {
+  background: var(--glass-sidebar-bg);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  border-right: 0.5px solid var(--border-subtle);
+  box-shadow: inset -1px 0 0 var(--glass-highlight);
+}
+
+:root[data-style="apple"] .apple-toolbar {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  border-bottom: 0.5px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+:root[data-style="apple"] .seg {
+  border-radius: 10px;
+  padding: 2px;
+  background: var(--bg-subtle);
+  border: 0;
+}
+
+:root[data-style="apple"] .seg-btn {
+  border-radius: 8px;
+}
+
+:root[data-style="apple"] .seg-btn[aria-pressed="true"] {
+  background: var(--bg-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
+:root[data-style="apple"][data-theme="dark"] .seg-btn[aria-pressed="true"] {
+  background: #636366;
+  color: #ffffff;
+}
+
+:root[data-style="apple"] .toast {
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  border-radius: 12px;
+  border: 0.5px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-pop);
+}
+
+:root[data-style="apple"] .modal-panel {
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  background: var(--glass-bg);
+  border-radius: 22px;
+  border: 0.5px solid var(--glass-border);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-style="apple"] .apple-sidebar,
+  :root[data-style="apple"] .apple-toolbar,
+  :root[data-style="apple"] .toast,
+  :root[data-style="apple"] .modal-panel {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--bg-elevated);
+  }
+}

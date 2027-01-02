@@ -6,6 +6,7 @@ import click
 from click import Group
 
 from tg_signer.core import UserMonitor
+from tg_signer.storage.task_store import TaskStore
 
 from .signer import from_folder_option, run_worker, tg_signer
 
@@ -47,7 +48,8 @@ tg_monitor: Group
 @tg_monitor.command(name="list", help="列出已有配置")
 @click.pass_obj
 def list_(obj):
-    return UserMonitor(workdir=obj["workdir"]).list_()
+    for item in TaskStore(obj["workdir"]).list("monitor"):
+        click.echo(item["name"])
 
 
 @tg_monitor.command(help="根据配置运行监控")
@@ -76,7 +78,7 @@ def reconfig(obj, task_name):
 
 
 @tg_monitor.command(
-    help="""导出配置，默认为输出到终端。\n\n e.g.\n\n  tg-monitor export -O config.json mytask\n\n  tg-monitor export mytask > config.json"""
+    help="""导出配置，默认为输出到终端。\n\n e.g.\n\n  tg-signer monitor export -O config.json mytask\n\n  tg-signer monitor export mytask > config.json"""
 )
 @click.argument("task_name")
 @click.option(
@@ -84,8 +86,10 @@ def reconfig(obj, task_name):
 )
 @click.pass_obj
 def export(obj, task_name: str, file: str = None):
-    monitor = get_monitor(task_name, obj)
-    data = monitor.export()
+    try:
+        data = TaskStore(obj["workdir"]).export_text("monitor", task_name)
+    except Exception as exc:  # noqa: BLE001
+        raise click.ClickException(str(exc))
     if not file:
         click.echo(data)
     else:
@@ -95,7 +99,7 @@ def export(obj, task_name: str, file: str = None):
 
 @tg_monitor.command(
     name="import",
-    help="""导入配置，默认为从终端读取。\n\n e.g.\n\n  tg-monitor import -I config.json mytask\n\n  cat config.json | tg-monitor import mytask""",
+    help="""导入配置，默认为从终端读取。\n\n e.g.\n\n  tg-signer monitor import -I config.json mytask\n\n  cat config.json | tg-signer monitor import mytask""",
 )
 @click.argument("task_name")
 @click.option(
@@ -103,11 +107,13 @@ def export(obj, task_name: str, file: str = None):
 )
 @click.pass_obj
 def import_(obj, task_name: str, file: str = None):
-    monitor = get_monitor(task_name, obj)
     if not file:
         stdin_text = click.get_text_stream("stdin")
         data = stdin_text.read()
     else:
         with click.open_file(file, "r", encoding="utf-8") as fp:
             data = fp.read()
-    monitor.import_(data)
+    try:
+        TaskStore(obj["workdir"]).import_text("monitor", task_name, data)
+    except Exception as exc:  # noqa: BLE001
+        raise click.ClickException(str(exc))

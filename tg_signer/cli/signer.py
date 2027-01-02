@@ -18,7 +18,6 @@ from tg_signer.autostart import (
     start_background_process,
     stop_background_process,
 )
-
 from tg_signer.config import parse_chat_id_or_username
 from tg_signer.core import ChatFolderError, UserSigner, get_event_loop, get_proxy
 from tg_signer.proxy_import import (
@@ -787,7 +786,9 @@ def tg_autostart():
 
 
 @tg_autostart.command(name="enable", help="开启 Windows 开机自启（无黑窗后台运行）")
-@click.option("--task", "task_name", default="lottery", show_default=True, help="自动化任务名")
+@click.option(
+    "--task", "task_name", default="lottery", show_default=True, help="自动化任务名"
+)
 @click.option(
     "--name",
     "reg_name",
@@ -837,7 +838,9 @@ def autostart_enable(obj, task_name: str, reg_name: str, proxy_wait: int, force:
 
 
 @tg_autostart.command(name="disable", help="关闭 Windows 开机自启")
-@click.option("--task", "task_name", default="lottery", show_default=True, help="自动化任务名")
+@click.option(
+    "--task", "task_name", default="lottery", show_default=True, help="自动化任务名"
+)
 @click.option(
     "--name",
     "reg_name",
@@ -863,13 +866,17 @@ def autostart_disable(obj, task_name: str, reg_name: str, stop_proc: bool):
     else:
         click.echo(f"当前未注册开机自启项 ({reg_name})")
     if stop_proc:
-        stopped, pid = stop_background_process(Path(obj["workdir"]), task_name=task_name)
+        stopped, pid = stop_background_process(
+            Path(obj["workdir"]), task_name=task_name
+        )
         if stopped:
             click.echo(f"已停止后台进程 (PID={pid})")
 
 
 @tg_autostart.command(name="status", help="查看开机自启与后台进程状态")
-@click.option("--task", "task_name", default="lottery", show_default=True, help="自动化任务名")
+@click.option(
+    "--task", "task_name", default="lottery", show_default=True, help="自动化任务名"
+)
 @click.option(
     "--name",
     "reg_name",
@@ -895,17 +902,19 @@ def autostart_status(obj, task_name: str, reg_name: str):
     click.echo(f"开机自启 ({reg_name}): {'已开启' if reg_cmd else '未开启'}")
     if reg_cmd:
         click.echo(f"启动命令: {reg_cmd}")
+    click.echo(f"后台进程 ({task_name}): {f'运行中 (PID={pid})' if pid else '未运行'}")
     click.echo(
-        f"后台进程 ({task_name}): {f'运行中 (PID={pid})' if pid else '未运行'}"
+        f"账号会话 ({account}): {'已登录' if session_ok else '未检测到 session'}"
     )
-    click.echo(f"账号会话 ({account}): {'已登录' if session_ok else '未检测到 session'}")
     click.echo(
         f"代理配置: {format_proxy_url(saved_proxy, mask_password=True) if saved_proxy else '未配置'}"
     )
 
 
 @tg_autostart.command(name="start", help="立即在后台静默启动任务（无黑窗）")
-@click.option("--task", "task_name", default="lottery", show_default=True, help="自动化任务名")
+@click.option(
+    "--task", "task_name", default="lottery", show_default=True, help="自动化任务名"
+)
 @click.option(
     "--proxy-wait",
     "proxy_wait",
@@ -938,7 +947,9 @@ def autostart_start(obj, task_name: str, proxy_wait: int):
 
 
 @tg_autostart.command(name="stop", help="停止正在后台运行的任务")
-@click.option("--task", "task_name", default="lottery", show_default=True, help="自动化任务名")
+@click.option(
+    "--task", "task_name", default="lottery", show_default=True, help="自动化任务名"
+)
 @click.pass_obj
 def autostart_stop(obj, task_name: str):
     stopped, pid = stop_background_process(Path(obj["workdir"]), task_name=task_name)
@@ -988,9 +999,15 @@ def webgui(
     help="启动内置可视化管理界面（零额外依赖，支持新建/管理自动化、签到与监控任务）",
 )
 @click.option("--host", "-H", default="127.0.0.1", show_default=True, help="监听地址")
-@click.option("--port", "-P", default=18765, show_default=True, type=int, help="监听端口")
-@click.option("--task", "task_name", default="lottery", show_default=True, help="默认后台任务名")
-@click.option("--no-browser", is_flag=True, default=False, help="启动时不自动打开浏览器")
+@click.option(
+    "--port", "-P", default=18765, show_default=True, type=int, help="监听端口"
+)
+@click.option(
+    "--task", "task_name", default="lottery", show_default=True, help="默认后台任务名"
+)
+@click.option(
+    "--no-browser", is_flag=True, default=False, help="启动时不自动打开浏览器"
+)
 @click.pass_obj
 def local_gui(obj, host: str, port: int, task_name: str, no_browser: bool):
     from tg_signer.gui import run_gui_server

@@ -7,9 +7,12 @@ from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from pyrogram.types import Message
 
+from tg_signer.common.atomic_io import atomic_write_json
+
 if TYPE_CHECKING:
     from tg_signer.core import Client
 
+    from .dedup import ActivityDedupStore
     from .engine import UserAutomation
 
 
@@ -35,6 +38,7 @@ class AutomationContext:
     logger: logging.Logger
     worker: "UserAutomation"
     workdir: Path
+    dedup: Optional["ActivityDedupStore"] = None
 
     def log(self, msg: str, level: str = "INFO") -> None:
         normalized_level = level.upper()
@@ -77,9 +81,7 @@ class RuleStateStore:
         if not self._dirty and not force:
             self.logger.debug("状态未变化，跳过写入: %s", self.path)
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as fp:
-            json.dump(self._data, fp, ensure_ascii=False, indent=2)
+        atomic_write_json(self.path, self._data, indent=2)
         self._dirty = False
         self.logger.debug("状态文件写入完成: %s", self.path)
 

@@ -1,13 +1,8 @@
-import asyncio
-import json
 import os
-import re
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Tuple
-
-from pydantic import ValidationError
+from typing import Any, Dict, List, Optional
 
 from tg_signer.autostart import (
     DEFAULT_REG_NAME,
@@ -20,13 +15,9 @@ from tg_signer.autostart import (
     start_background_process,
     stop_background_process,
 )
-from tg_signer.config import (
-    AutomationConfig,
-    BaseJSONConfig,
-    MonitorConfig,
-    SignConfigV3,
-)
-from tg_signer.core import chat_has_forum_topics, get_api_config, get_proxy
+from tg_signer.client.manager import ClientManager
+from tg_signer.common.log_reader import read_log_tail
+from tg_signer.core import get_api_config, get_proxy
 from tg_signer.proxy_import import (
     clear_proxy_config,
     detect_system_proxy,
@@ -39,16 +30,15 @@ from tg_signer.proxy_import import (
     save_proxy_config,
     test_proxy_connection,
 )
+from tg_signer.storage.task_store import (
+    SAFE_TASK_NAME_RE,
+    TASK_META,
+    TaskKind,
+    TaskStore,
+    validate_task_kind,
+    validate_task_name,
+)
 
-TaskKind = Literal["automation", "signer", "monitor"]
-
-TASK_META: Dict[str, Tuple[str, type[BaseJSONConfig]]] = {
-    "automation": ("automations", AutomationConfig),
-    "signer": ("signs", SignConfigV3),
-    "monitor": ("monitors", MonitorConfig),
-}
-
-SAFE_TASK_NAME_RE = re.compile(r"^[A-Za-z0-9_\-\u4e00-\u9fff]{1,64}$")
 ALLOWED_LOG_FILES = ("autostart.log", "tg-signer.log", "warn.log", "error.log")
 
 
@@ -62,30 +52,6 @@ def resolve_static_dir() -> Path:
         if frozen_dir.is_dir():
             return frozen_dir
     return here
-
-
-def validate_task_kind(kind: str) -> TaskKind:
-    if kind not in TASK_META:
-        raise ValueError(f"不支持的任务类型: {kind!r}（仅支持 automation / signer / monitor）")
-    return kind  # type: ignore[return-value]
-
-
-def validate_task_name(name: str) -> str:
-    cleaned = (name or "").strip()
-    if not cleaned or not SAFE_TASK_NAME_RE.match(cleaned):
-        raise ValueError(
-            "任务名称仅支持 1~64 位中文、英文、数字、下划线或短横线，且不能包含路径符号"
-        )
-    return cleaned
-
-
-def _format_validation_error(exc: ValidationError) -> str:
-    parts: List[str] = []
-    for err in exc.errors():
-        loc = ".".join(str(item) for item in err.get("loc", ()))
-        msg = err.get("msg", "校验失败")
-        parts.append(f"{loc}: {msg}" if loc else str(msg))
-    return "配置校验失败：\n" + "\n".join(parts)
 
 
 def get_task_templates() -> Dict[str, Dict[str, Any]]:
@@ -214,7 +180,6 @@ def get_task_templates() -> Dict[str, Dict[str, Any]]:
             "description": "按 Cron 表达式每天自动向目标机器人/群组发送签到消息或点击签到按钮。",
             "suggested_name": "daily_sign",
             "config": {
-                "_version": 3,
                 "sign_at": "0 8 * * *",
                 "random_seconds": 120,
                 "sign_interval": 2,
@@ -262,7 +227,7 @@ def get_task_templates() -> Dict[str, Dict[str, Any]]:
 
 
 class GuiService:
-    """无重型依赖的本地 GUI 业务服务层。"""
+    """Thin orchestration layer composing TaskStore, log_reader, proxy_import, and ClientManager."""
 
     def __init__(
         self,
@@ -273,6 +238,7 @@ class GuiService:
         account: str = "my_account",
         default_task: str = "lottery",
         reg_name: str = DEFAULT_REG_NAME,
+        client_manager: Optional[ClientManager] = None,
     ) -> None:
         self.project_dir = Path(project_dir).resolve()
         wd = Path(workdir)
@@ -285,151 +251,31 @@ class GuiService:
         self.reg_name = reg_name
         self._workdir_arg = str(workdir)
         self._session_dir_arg = str(session_dir)
-
-    def _kind_dir(self, kind: TaskKind) -> Path:
-        folder_name, _ = TASK_META[kind]
-        return self.workdir / folder_name
-
-    def _task_config_path(self, kind: TaskKind, name: str) -> Path:
-        valid_kind = validate_task_kind(kind)
-        valid_name = validate_task_name(name)
-        return self._kind_dir(valid_kind) / valid_name / "config.json"
-
-    def _summarize_task(
-        self, kind: TaskKind, name: str, path: Path, payload: Optional[Dict[str, Any]]
-    ) -> Dict[str, Any]:
-        stat = path.stat()
-        summary: Dict[str, Any] = {
-            "kind": kind,
-            "name": name,
-            "path": str(path),
-            "updated_at": datetime.fromtimestamp(stat.st_mtime).strftime(
-                "%Y-%m-%d %H:%M:%S"
-            ),
-            "valid": payload is not None,
-            "meta": "",
-        }
-        if not payload:
-            summary["meta"] = "配置解析异常"
-            return summary
-        if kind == "automation":
-            rules = payload.get("rules") or []
-            enabled_count = sum(1 for r in rules if r.get("enabled", True))
-            windows = payload.get("active_windows") or []
-            win_text = ", ".join(windows) if windows else "全天候"
-            poll = payload.get("poll_interval_seconds")
-            poll_text = f" · 轮询 {poll}s" if poll else ""
-            summary["meta"] = f"{enabled_count}/{len(rules)} 条启用规则 · 窗口: {win_text}{poll_text}"
-            summary["running_pid"] = read_running_pid(self.workdir, name)
-        elif kind == "signer":
-            chats = payload.get("chats") or []
-            sign_at = payload.get("sign_at") or "-"
-            summary["meta"] = f"{len(chats)} 个目标 · 定时: {sign_at}"
-        elif kind == "monitor":
-            matches = payload.get("match_cfgs") or []
-            summary["meta"] = f"{len(matches)} 条监控规则"
-        return summary
+        self.task_store = TaskStore(self.workdir)
+        self.client_manager = client_manager or ClientManager()
 
     def list_tasks(self, kind: Optional[str] = None) -> List[Dict[str, Any]]:
-        kinds: List[TaskKind] = (
-            [validate_task_kind(kind)]
-            if kind
-            else ["automation", "signer", "monitor"]
-        )
-        items: List[Dict[str, Any]] = []
-        for k in kinds:
-            root = self._kind_dir(k)
-            if not root.is_dir():
-                continue
-            for entry in sorted(root.iterdir(), key=lambda p: p.name.lower()):
-                if not entry.is_dir():
-                    continue
-                cfg_file = entry / "config.json"
-                if not cfg_file.is_file():
-                    continue
-                payload: Optional[Dict[str, Any]] = None
-                try:
-                    payload = json.loads(cfg_file.read_text(encoding="utf-8"))
-                except Exception:  # noqa: BLE001
-                    payload = None
-                items.append(self._summarize_task(k, entry.name, cfg_file, payload))
-        return items
+        return self.task_store.list(kind, running_pid_fn=read_running_pid)
 
     def get_task(self, kind: str, name: str) -> Dict[str, Any]:
-        valid_kind = validate_task_kind(kind)
-        valid_name = validate_task_name(name)
-        cfg_file = self._task_config_path(valid_kind, valid_name)
-        if not cfg_file.is_file():
-            raise FileNotFoundError(f"任务配置不存在: {valid_kind}/{valid_name}")
-        raw = json.loads(cfg_file.read_text(encoding="utf-8"))
-        _, cfg_cls = TASK_META[valid_kind]
-        try:
-            loaded = cfg_cls.load(raw)
-            if loaded is None:
-                raise ValueError("无法解析该配置文件")
-            cfg, _ = loaded
-            normalized = cfg.to_jsonable()
-        except ValidationError as exc:
-            raise ValueError(_format_validation_error(exc)) from exc
-        return {
-            "kind": valid_kind,
-            "name": valid_name,
-            "path": str(cfg_file),
-            "config": normalized,
-        }
+        return self.task_store.load(kind, name)
 
     def validate_task_payload(
         self, kind: str, payload: Dict[str, Any] | str
     ) -> Dict[str, Any]:
-        valid_kind = validate_task_kind(kind)
-        data = json.loads(payload) if isinstance(payload, str) else payload
-        if not isinstance(data, dict):
-            raise ValueError("配置顶层必须是 JSON 对象")
-        _, cfg_cls = TASK_META[valid_kind]
-        try:
-            loaded = cfg_cls.load(data)
-            if loaded is None:
-                # 触发精确字段级 Pydantic 校验错误信息
-                cfg_cls.model_validate(data)
-                raise ValueError("配置校验失败：未匹配到有效配置版本")
-            cfg, _ = loaded
-            return cfg.to_jsonable()
-        except ValidationError as exc:
-            raise ValueError(_format_validation_error(exc)) from exc
+        cfg, _ = self.task_store.validate(kind, payload)
+        return cfg.to_jsonable()
 
     def save_task(
         self, kind: str, name: str, payload: Dict[str, Any] | str
     ) -> Dict[str, Any]:
-        valid_kind = validate_task_kind(kind)
-        valid_name = validate_task_name(name)
-        normalized = self.validate_task_payload(valid_kind, payload)
-        cfg_file = self._task_config_path(valid_kind, valid_name)
-        cfg_file.parent.mkdir(parents=True, exist_ok=True)
-        tmp_file = cfg_file.with_suffix(".json.tmp")
-        tmp_file.write_text(
-            json.dumps(normalized, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        os.replace(tmp_file, cfg_file)
-        return {
-            "kind": valid_kind,
-            "name": valid_name,
-            "path": str(cfg_file),
-            "config": normalized,
-        }
+        return self.task_store.save(kind, name, payload)
+
+    def rename_task(self, kind: str, old_name: str, new_name: str) -> Dict[str, Any]:
+        return self.task_store.rename(kind, old_name, new_name)
 
     def delete_task(self, kind: str, name: str) -> Dict[str, Any]:
-        valid_kind = validate_task_kind(kind)
-        valid_name = validate_task_name(name)
-        cfg_file = self._task_config_path(valid_kind, valid_name)
-        if not cfg_file.is_file():
-            raise FileNotFoundError(f"任务配置不存在: {valid_kind}/{valid_name}")
-        cfg_file.unlink()
-        try:
-            next(cfg_file.parent.iterdir())
-        except StopIteration:
-            cfg_file.parent.rmdir()
-        return {"kind": valid_kind, "name": valid_name, "deleted": True}
+        return self.task_store.delete(kind, name)
 
     def get_proxy_status(self, *, run_test: bool = False) -> Dict[str, Any]:
         proxy = load_proxy_config(self.workdir)
@@ -445,6 +291,7 @@ class GuiService:
                 "ok": ok,
                 "latency_ms": round(latency_ms, 1),
                 "error": err,
+                "checked_at": datetime.now(timezone.utc).isoformat(),
             }
         return result
 
@@ -458,7 +305,9 @@ class GuiService:
         if from_system:
             proxy = detect_system_proxy()
             if not proxy:
-                raise ValueError("未检测到已开启的 Windows 系统代理或环境变量代理")
+                raise ValueError(
+                    "未检测到可用的系统代理或常见本地代理端口，请手动填写本地代理地址（如 socks5://127.0.0.1:7890）"
+                )
         else:
             raw = (source or "").strip()
             if not raw:
@@ -543,25 +392,7 @@ class GuiService:
         if filename not in ALLOWED_LOG_FILES:
             raise ValueError(f"不支持的日志文件: {filename!r}")
         safe_lines = max(10, min(int(lines or 120), 1000))
-        path = self.logs_dir / filename
-        if not path.is_file():
-            return {
-                "file": filename,
-                "path": str(path),
-                "exists": False,
-                "content": "",
-                "line_count": 0,
-            }
-        all_lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-        tail = all_lines[-safe_lines:]
-        return {
-            "file": filename,
-            "path": str(path),
-            "exists": True,
-            "content": "\n".join(tail),
-            "line_count": len(tail),
-            "total_lines": len(all_lines),
-        }
+        return read_log_tail(self.logs_dir / filename, lines=safe_lines)
 
     def get_overview(self, task_name: Optional[str] = None) -> Dict[str, Any]:
         all_tasks = self.list_tasks()
@@ -572,6 +403,7 @@ class GuiService:
             "project_dir": str(self.project_dir),
             "workdir": str(self.workdir),
             "account": self.account,
+            "default_task": self.default_task,
             "session_ok": has_saved_session(self.session_dir, self.account),
             "proxy": self.get_proxy_status(run_test=False),
             "autostart": self.get_autostart_status(task_name or self.default_task),
@@ -580,9 +412,18 @@ class GuiService:
             "log_files": list(ALLOWED_LOG_FILES),
         }
 
+    def _any_automation_running(self) -> Optional[tuple[str, int]]:
+        candidates = {self.default_task}
+        for item in self.task_store.list("automation"):
+            candidates.add(item["name"])
+        for name in sorted(candidates):
+            pid = read_running_pid(self.workdir, name)
+            if pid is not None:
+                return name, pid
+        return None
+
     def fetch_dialogs(self, limit: int = 40) -> List[Dict[str, Any]]:
-        """只读获取最近 Telegram 对话与论坛话题 ID（优先用 session_string + in_memory 避免锁冲突）。"""
-        safe_limit = max(1, min(int(limit or 40), 100))
+        """只读获取最近 Telegram 对话与论坛话题 ID（优先使用 session_string + in_memory 避免锁冲突）。"""
         session_str = os.environ.get("TG_SESSION_STRING")
         ss_file = self.session_dir / f"{self.account}.session_string"
         if not session_str and ss_file.is_file():
@@ -593,84 +434,34 @@ class GuiService:
                 raise RuntimeError(
                     f"未检测到已登录会话 ({self.account})，请先在 TGLotterySetup.exe 中完成扫码登录。"
                 )
-            if read_running_pid(self.workdir, self.default_task) is not None:
+            running = self._any_automation_running()
+            if running is not None:
+                task_name, pid = running
                 raise RuntimeError(
-                    "后台守护进程正在使用本地 .session 文件且缺少 .session_string，请先停止后台进程或重新登录一次。"
+                    f"后台守护进程 ({task_name}, PID={pid}) 正在使用本地 .session 文件且缺少 .session_string，请先停止后台进程或重新登录一次。"
                 )
 
-        async def _query() -> List[Dict[str, Any]]:
-            from tg_signer.core import Client as TgClient
+        api_id, api_hash = get_api_config()
+        proxy = get_proxy(workdir=self.workdir)
+        return self.client_manager.fetch_dialogs_readonly(
+            api_id=api_id,
+            api_hash=api_hash,
+            account=self.account,
+            session_dir=self.session_dir,
+            proxy=proxy,
+            session_string=session_str,
+            limit=limit,
+        )
 
-            api_id, api_hash = get_api_config()
-            proxy = get_proxy(workdir=self.workdir)
-            client_kwargs: Dict[str, Any] = {
-                "api_id": api_id,
-                "api_hash": api_hash,
-                "proxy": proxy,
-                "no_updates": True,
-            }
-            if session_str:
-                client_kwargs["session_string"] = session_str
-                client_kwargs["in_memory"] = True
-                client_name = f"{self.account}_gui_readonly"
-            else:
-                client_kwargs["workdir"] = self.session_dir
-                client_name = self.account
 
-            app = TgClient(client_name, **client_kwargs)
-            results: List[Dict[str, Any]] = []
-            async with app:
-                async for dialog in app.get_dialogs(limit=safe_limit):
-                    chat = dialog.chat
-                    is_forum = chat_has_forum_topics(chat)
-                    topics: List[Dict[str, Any]] = []
-                    if is_forum:
-                        try:
-                            async for topic in app.get_forum_topics(chat.id, limit=30):
-                                topics.append(
-                                    {
-                                        "id": topic.id,
-                                        "title": topic.name or f"话题 {topic.id}",
-                                        "closed": bool(
-                                            getattr(topic, "is_closed", False)
-                                        ),
-                                        "pinned": bool(
-                                            getattr(topic, "is_pinned", False)
-                                        ),
-                                    }
-                                )
-                        except Exception:  # noqa: BLE001
-                            topics = []
-                    title = (
-                        chat.title
-                        or " ".join(
-                            part
-                            for part in (
-                                getattr(chat, "first_name", None),
-                                getattr(chat, "last_name", None),
-                            )
-                            if part
-                        )
-                        or str(chat.id)
-                    )
-                    results.append(
-                        {
-                            "id": chat.id,
-                            "title": title,
-                            "username": f"@{chat.username}" if chat.username else "",
-                            "type": str(getattr(chat.type, "name", chat.type)),
-                            "is_forum": is_forum,
-                            "topics": topics,
-                        }
-                    )
-            return results
-
-        loop = asyncio.new_event_loop()
-        try:
-            asyncio.set_event_loop(loop)
-            return loop.run_until_complete(_query())
-        finally:
-            try:
-                loop.close()
-            except Exception:  # noqa: BLE001
-                pass
+__all__ = [
+    "ALLOWED_LOG_FILES",
+    "GuiService",
+    "SAFE_TASK_NAME_RE",
+    "TASK_META",
+    "TaskKind",
+    "get_task_templates",
+    "resolve_static_dir",
+    "validate_task_kind",
+    "validate_task_name",
+]
